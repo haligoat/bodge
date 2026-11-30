@@ -1,4 +1,4 @@
-const P = (window.BODGE && window.BODGE.build) || { base: 12, packSize: 45, packPrice: 9, perEncoder: 6 };
+const P = window.BODGE.build;
 const money = n => new Intl.NumberFormat(undefined, { style: "currency", currency: (window.BODGE || {}).currency || "USD" }).format(n);
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
@@ -80,11 +80,9 @@ function render() {
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
-  const k = items.filter(i => i.t === "k").length, e = items.filter(i => i.t === "e").length;
-  const packs = Math.ceil(k / P.packSize);
-  const price = k || e ? P.base + packs * P.packPrice + e * P.perEncoder : 0;
-  $("price").textContent = money(price);
-  $("breakdown").textContent = `${money(P.base)} base + ${packs} Akko switch pack${packs === 1 ? "" : "s"} (${P.packSize} switches, ${money(P.packPrice)} each) for ${k} keys + ${e} knobs × ${money(P.perEncoder)}`;
+  const pr = window.bodgePrice(items, $("caps").checked), k = pr.k, e = pr.e;
+  $("price").textContent = money(pr.total);
+  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
   $("add").disabled = !(k + e) || bad.size > 0;
   $("add").textContent = bad.size ? "Fix overlaps first" : "Add to cart";
 }
@@ -134,12 +132,13 @@ $("add").onclick = () => {
   const id = Date.now().toString(36);
   let builds = {}, cart = {};
   try { builds = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
-  builds[id] = { layout: items.map(({ t, x, y, w, h }) => ({ t, x, y, w, h })) };
+  builds[id] = { keycaps: $("caps").checked, layout: items.map(({ t, x, y, w, h }) => ({ t, x, y, w, h })) };
   cart["build:" + id] = 1;
   try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
   catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
   location.href = "index.html#cart";
 };
 
+$("caps").onchange = render;
 items = PRESETS["3×3 + knob"]();
 render();
