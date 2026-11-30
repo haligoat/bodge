@@ -35,6 +35,9 @@ window.bodgePrice = (layout, keycaps, switchId) => {
   const base = P.bases.find(b => k <= b.upTo).price;
   const r2 = n => Math.round(n * 100) / 100;
   const sw = window.bodgeSwitch(switchId);
-  const switches = r2(k * sw.packPrice / P.packSize), knobs = e * P.perEncoder, caps = keycaps ? r2(k * P.perKeycap) : 0;
-  return { k, e, sw, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
+  const keys = layout.filter(i => i.t === "k");
+  const switches = r2(keys.reduce((s, i) => s + window.bodgeSwitch(i.sw || switchId).packPrice / P.packSize, 0));
+  const mixed = keys.some(i => i.sw && i.sw !== sw.id);
+  const knobs = e * P.perEncoder, caps = keycaps ? r2(k * P.perKeycap) : 0;
+  return { k, e, sw, mixed, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
 };

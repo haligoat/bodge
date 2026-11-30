@@ -11,7 +11,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
 function buildInfo(b) {
   const pr = window.bodgePrice(b.layout, b.keycaps, b.switch);
-  return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${b.keycaps ? ", with keycaps" : ", no keycaps"}) · ${pr.sw.name}`, price: pr.total };
+  return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${b.keycaps ? ", with keycaps" : ", no keycaps"}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
 }
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
@@ -113,7 +113,7 @@ $("orderForm").addEventListener("submit", async e => {
   const total = Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0);
   const layouts = Object.keys(cart).filter(k => k.startsWith("build:")).map(k => {
     const b = builds()[k.slice(6)];
-    return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u"} @ (${i.x}, ${i.y})`).join("\n");
+    return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u, " + window.bodgeSwitch(i.sw || b.switch).name} @ (${i.x}, ${i.y})`).join("\n");
   });
   if (layouts.length) f.append("layouts", layouts.join("\n\n"));
   f.append("order", items.join("\n")); f.append("total", fmt(total)); f.append("_subject", `Bodge order: ${fmt(total)}`);

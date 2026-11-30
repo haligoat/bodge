@@ -77,12 +77,17 @@ function render() {
     const pad = 2;
     Object.assign(el.style, { left: it.x * U + pad + "px", top: it.y * U + pad + "px", width: it.w * U - pad * 2 + "px", height: it.h * U - pad * 2 + "px" });
     if (it.t === "k" && (it.w !== 1 || it.h !== 1)) el.textContent = it.h > 1 ? it.h + "u" : it.w + "u";
+    if (it.t === "k" && it.sw && it.sw !== $("sw").value) { el.style.borderBottom = "6px solid " + swColor(it.sw); el.title = window.bodgeSwitch(it.sw).name; }
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
   const pr = window.bodgePrice(items, $("caps").checked, $("sw").value), k = pr.k, e = pr.e;
   $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} base + ${k} × ${pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
+  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
+  syncKeySw();
+  const counts = {};
+  for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
+  $("swmix").innerHTML = pr.mixed ? Object.entries(counts).map(([id, n]) => `<span style="border-bottom:4px solid ${swColor(id)};margin-right:10px">${n} × ${window.bodgeSwitch(id).name}</span>`).join("") : "";
   $("add").disabled = !(k + e) || bad.size > 0;
   $("add").textContent = bad.size ? "Fix overlaps first" : "Add to cart";
 }
@@ -120,6 +125,14 @@ function startDrag(e, proto, idx) {
   addEventListener("pointermove", move); addEventListener("pointerup", up);
 }
 
+const SW_COLORS = ["#e8b400", "#3aa655", "#19b5c9", "#b5527a", "#333", "#f0c419", "#2f6fdf", "#8a5cd6"];
+const swColor = id => SW_COLORS[P.switches.findIndex(s => s.id === id) % SW_COLORS.length];
+function syncKeySw() {
+  const it = items[sel], ks = $("keysw");
+  ks.disabled = !(it && it.t === "k");
+  ks.value = it && it.sw ? it.sw : "";
+}
+$("keysw").onchange = () => { const it = items[sel]; if (!it || it.t !== "k") return; if ($("keysw").value) it.sw = $("keysw").value; else delete it.sw; render(); };
 const delSel = () => { if (sel >= 0) { items.splice(sel, 1); sel = -1; render(); } };
 addEventListener("keydown", e => { if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); delSel(); } });
 $("del").onclick = delSel;
@@ -132,7 +145,7 @@ $("add").onclick = () => {
   const id = Date.now().toString(36);
   let builds = {}, cart = {};
   try { builds = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
-  builds[id] = { keycaps: $("caps").checked, switch: $("sw").value, layout: items.map(({ t, x, y, w, h }) => ({ t, x, y, w, h })) };
+  builds[id] = { keycaps: $("caps").checked, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) };
   cart["build:" + id] = 1;
   try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
   catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
@@ -142,5 +155,7 @@ $("add").onclick = () => {
 $("caps").onchange = render;
 for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(s.packPrice / P.packSize)}/switch`, s.id));
 $("sw").onchange = render;
+$("keysw").add(new Option("Board default", ""));
+for (const s of P.switches) $("keysw").add(new Option(s.name, s.id));
 items = PRESETS["3×3 + knob"]();
 render();
