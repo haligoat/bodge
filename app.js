@@ -8,7 +8,14 @@ const save = () => { try { localStorage.setItem("bodgeCart", JSON.stringify(cart
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Cart keys are "id" or "id:units" for custom products.
+const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
+function buildInfo(b) {
+  const P = cfg.build || { base: 12, perKey: 1, perEncoder: 6 };
+  const k = b.layout.filter(i => i.t === "k").length, e = b.layout.filter(i => i.t === "e").length;
+  return { name: `Custom board (${k} keys${e ? `, ${e} knob${e > 1 ? "s" : ""}` : ""})`, price: P.base + k * P.perKey + e * P.perEncoder };
+}
 function item(key) {
+  if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
   const [id, u] = key.split(":");
   const p = products.find(x => x.id === id);
   if (!p) return null;
@@ -22,6 +29,7 @@ async function load() {
   try { products = await (await fetch("products.json", { cache: "no-store" })).json(); } catch { products = []; }
   for (const key of Object.keys(cart)) if (!item(key)) delete cart[key];
   renderProducts(); renderCart();
+  if (location.hash === "#cart") openCart();
 }
 
 function renderProducts() {
@@ -36,8 +44,8 @@ function renderProducts() {
         ${p.custom ? `<label class="units">How many ${esc(p.custom.unitLabel)}?
           <input type="number" data-units="${esc(p.id)}" min="${p.custom.min}" max="${p.custom.max}" value="${p.custom.default}"></label>
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
-        <span class="price" id="price-${esc(p.id)}">${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
-        <button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>
+        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
+        ${p.builder ? `<a class="btn" href="builder.html" style="text-align:center">Design yours →</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>`}
       </div>
     </div>`).join("");
 }
@@ -87,6 +95,11 @@ $("orderForm").addEventListener("submit", async e => {
   const f = new FormData(e.target);
   const items = Object.entries(cart).map(([id, q]) => { const p = item(id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
   const total = Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0);
+  const layouts = Object.keys(cart).filter(k => k.startsWith("build:")).map(k => {
+    const b = builds()[k.slice(6)];
+    return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u"} @ (${i.x}, ${i.y})`).join("\n");
+  });
+  if (layouts.length) f.append("layouts", layouts.join("\n\n"));
   f.append("order", items.join("\n")); f.append("total", fmt(total)); f.append("_subject", `Bodge order: ${fmt(total)}`);
   const btn = e.target.querySelector("button"); btn.disabled = true; msg.textContent = "Sending…";
   try {

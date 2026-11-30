@@ -4,4 +4,6 @@ window.BODGE = {
   // 2. Paste its endpoint here, e.g. "https://formspree.io/f/abcdwxyz"
   orderEndpoint: "",
   currency: "USD",
+  // Custom board pricing (builder.html)
+  build: { base: 12, perKey: 1, perEncoder: 6 },
 };
