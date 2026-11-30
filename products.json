@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "id": "macropad",
+    "name": "Macropad",
+    "description": "Four arrow keys and a knob, with RGB, on a XIAO RP2040. Plug it in over USB and it just works.",
+    "price": 15,
+    "image": "images/macropad.svg",
+    "inStock": true
+  },
+  {
+    "id": "bike-computer",
+    "name": "Bike Computer",
+    "description": "Shows your speed, distance and ride time. Mounts on your handlebars and costs way less than the fancy ones.",
+    "price": 25,
+    "image": "images/bike-computer.svg",
+    "inStock": true
+  }
+]
