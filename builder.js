@@ -1,4 +1,4 @@
-const P = (window.BODGE && window.BODGE.build) || { base: 12, perKey: 1, perEncoder: 6 };
+const P = (window.BODGE && window.BODGE.build) || { base: 12, packSize: 45, packPrice: 9, perEncoder: 6 };
 const money = n => new Intl.NumberFormat(undefined, { style: "currency", currency: (window.BODGE || {}).currency || "USD" }).format(n);
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
@@ -81,9 +81,10 @@ function render() {
     canvas.append(el);
   });
   const k = items.filter(i => i.t === "k").length, e = items.filter(i => i.t === "e").length;
-  const price = k || e ? P.base + k * P.perKey + e * P.perEncoder : 0;
+  const packs = Math.ceil(k / P.packSize);
+  const price = k || e ? P.base + packs * P.packPrice + e * P.perEncoder : 0;
   $("price").textContent = money(price);
-  $("breakdown").textContent = `${money(P.base)} base + ${k} keys × ${money(P.perKey)} + ${e} knobs × ${money(P.perEncoder)}`;
+  $("breakdown").textContent = `${money(P.base)} base + ${packs} Akko switch pack${packs === 1 ? "" : "s"} (${P.packSize} switches, ${money(P.packPrice)} each) for ${k} keys + ${e} knobs × ${money(P.perEncoder)}`;
   $("add").disabled = !(k + e) || bad.size > 0;
   $("add").textContent = bad.size ? "Fix overlaps first" : "Add to cart";
 }
