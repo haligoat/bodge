@@ -7,7 +7,18 @@ window.BODGE = {
   // Custom board pricing (builder.html)
   // Custom board pricing (builder.html). Edit the numbers here.
   build: {
-    perSwitch: 17.99 / 45, // Akko 45-pack at Micro Center, about $0.40 each
+    // Akko switches in stock at Micro Center Santa Clara (checked Nov 30 2026). Price is per 45-pack.
+    switches: [
+      { id: "cream-yellow-v3", name: "Akko Cream Yellow Pro V3", type: "linear", packPrice: 12.99 },
+      { id: "green-fog", name: "Akko x MonsGeek Green Fog", type: "", packPrice: 13.99 },
+      { id: "creamy-cyan", name: "Akko Creamy Cyan", type: "clicky", packPrice: 13.99 },
+      { id: "bittersweet", name: "Akko Bittersweet", type: "", packPrice: 16.99 },
+      { id: "cream-black-v3", name: "Akko V3 Cream Black Pro", type: "linear", packPrice: 17.99 },
+      { id: "creamy-yellow-v5", name: "Akko V5 Creamy Yellow Pro", type: "linear", packPrice: 17.99 },
+      { id: "creamy-blue-v5", name: "Akko V5 Creamy Blue Pro", type: "tactile", packPrice: 17.99 },
+      { id: "starlit", name: "Akko Starlit", type: "", packPrice: 17.99 },
+    ],
+    packSize: 45,
     perEncoder: 6,
     perKeycap: 0.35,       // optional keycaps, about $35 for a full set
     // Base covers the PCB, controller, diodes and case, and grows with board size.
@@ -16,12 +27,14 @@ window.BODGE = {
 };
 
 // One price function used by both the builder and the cart.
-window.bodgePrice = (layout, keycaps) => {
+window.bodgeSwitch = id => window.BODGE.build.switches.find(s => s.id === id) || window.BODGE.build.switches[0];
+window.bodgePrice = (layout, keycaps, switchId) => {
   const P = window.BODGE.build;
   const k = layout.filter(i => i.t === "k").length, e = layout.filter(i => i.t === "e").length;
   if (!k && !e) return { k, e, base: 0, switches: 0, knobs: 0, caps: 0, total: 0 };
   const base = P.bases.find(b => k <= b.upTo).price;
   const r2 = n => Math.round(n * 100) / 100;
-  const switches = r2(k * P.perSwitch), knobs = e * P.perEncoder, caps = keycaps ? r2(k * P.perKeycap) : 0;
-  return { k, e, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
+  const sw = window.bodgeSwitch(switchId);
+  const switches = r2(k * sw.packPrice / P.packSize), knobs = e * P.perEncoder, caps = keycaps ? r2(k * P.perKeycap) : 0;
+  return { k, e, sw, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
 };

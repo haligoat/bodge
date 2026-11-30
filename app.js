@@ -10,8 +10,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 // Cart keys are "id" or "id:units" for custom products.
 const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
 function buildInfo(b) {
-  const pr = window.bodgePrice(b.layout, b.keycaps);
-  return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${b.keycaps ? ", with keycaps" : ", no keycaps"})`, price: pr.total };
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch);
+  return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${b.keycaps ? ", with keycaps" : ", no keycaps"}) · ${pr.sw.name}`, price: pr.total };
 }
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }

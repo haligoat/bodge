@@ -80,9 +80,9 @@ function render() {
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
-  const pr = window.bodgePrice(items, $("caps").checked), k = pr.k, e = pr.e;
+  const pr = window.bodgePrice(items, $("caps").checked, $("sw").value), k = pr.k, e = pr.e;
   $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
+  $("breakdown").textContent = `${money(pr.base)} base + ${k} × ${pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
   $("add").disabled = !(k + e) || bad.size > 0;
   $("add").textContent = bad.size ? "Fix overlaps first" : "Add to cart";
 }
@@ -132,7 +132,7 @@ $("add").onclick = () => {
   const id = Date.now().toString(36);
   let builds = {}, cart = {};
   try { builds = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
-  builds[id] = { keycaps: $("caps").checked, layout: items.map(({ t, x, y, w, h }) => ({ t, x, y, w, h })) };
+  builds[id] = { keycaps: $("caps").checked, switch: $("sw").value, layout: items.map(({ t, x, y, w, h }) => ({ t, x, y, w, h })) };
   cart["build:" + id] = 1;
   try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
   catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
@@ -140,5 +140,7 @@ $("add").onclick = () => {
 };
 
 $("caps").onchange = render;
+for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(s.packPrice / P.packSize)}/switch`, s.id));
+$("sw").onchange = render;
 items = PRESETS["3×3 + knob"]();
 render();
