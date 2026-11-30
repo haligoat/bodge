@@ -7,9 +7,20 @@ try { cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
 const save = () => { try { localStorage.setItem("bodgeCart", JSON.stringify(cart)); } catch {} };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Cart keys are "id" or "id:units" for custom products.
+function item(key) {
+  const [id, u] = key.split(":");
+  const p = products.find(x => x.id === id);
+  if (!p) return null;
+  if (!p.custom) return { name: p.name, price: p.price };
+  const units = Number(u);
+  if (!(units >= p.custom.min && units <= p.custom.max)) return null;
+  return { name: `${p.name} (${units} ${p.custom.unitLabel})`, price: p.price + p.custom.perUnit * units };
+}
+
 async function load() {
   try { products = await (await fetch("products.json", { cache: "no-store" })).json(); } catch { products = []; }
-  for (const id of Object.keys(cart)) if (!products.find(p => p.id === id)) delete cart[id];
+  for (const key of Object.keys(cart)) if (!item(key)) delete cart[key];
   renderProducts(); renderCart();
 }
 
@@ -22,7 +33,10 @@ function renderProducts() {
       <div class="body">
         <h3>${esc(p.name)}</h3>
         <p>${esc(p.description)}</p>
-        <span class="price">${fmt(p.price)}</span>
+        ${p.custom ? `<label class="units">How many ${esc(p.custom.unitLabel)}?
+          <input type="number" data-units="${esc(p.id)}" min="${p.custom.min}" max="${p.custom.max}" value="${p.custom.default}"></label>
+          <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
+        <span class="price" id="price-${esc(p.id)}">${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
         <button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>
       </div>
     </div>`).join("");
@@ -32,7 +46,7 @@ function renderCart() {
   const ids = Object.keys(cart);
   let total = 0, count = 0;
   $("cartItems").innerHTML = ids.length ? ids.map(id => {
-    const p = products.find(x => x.id === id); const q = cart[id];
+    const p = item(id); const q = cart[id];
     total += p.price * q; count += q;
     return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.price)}</small></span>
       <span class="qty"><button data-dec="${esc(id)}">−</button>${q}<button data-inc="${esc(id)}">+</button></span></div>`;
@@ -43,11 +57,25 @@ function renderCart() {
 
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.add) { cart[t.dataset.add] = (cart[t.dataset.add] || 0) + 1; save(); renderCart(); openCart(); }
+  if (t.dataset.add) {
+    let key = t.dataset.add;
+    const p = products.find(x => x.id === key);
+    if (p.custom) {
+      const n = Math.round(Number(document.querySelector(`[data-units="${CSS.escape(key)}"]`).value));
+      if (!(n >= p.custom.min && n <= p.custom.max)) { alert(`Pick ${p.custom.min}–${p.custom.max} ${p.custom.unitLabel}.`); return; }
+      key += ":" + n;
+    }
+    cart[key] = (cart[key] || 0) + 1; save(); renderCart(); openCart();
+  }
   if (t.dataset.inc) { cart[t.dataset.inc]++; save(); renderCart(); }
   if (t.dataset.dec) { if (--cart[t.dataset.dec] <= 0) delete cart[t.dataset.dec]; save(); renderCart(); }
 });
-const openCart = () => { $("cart").classList.add("open"); $("backdrop").classList.add("show"); };
+document.addEventListener("input", e => {
+  const id = e.target.dataset.units; if (!id) return;
+  const p = products.find(x => x.id === id); const n = Number(e.target.value);
+  $("price-" + id).textContent = n >= p.custom.min && n <= p.custom.max ? fmt(p.price + p.custom.perUnit * Math.round(n)) : "—";
+});
+const openCart =() => { $("cart").classList.add("open"); $("backdrop").classList.add("show"); };
 const closeCart = () => { $("cart").classList.remove("open"); $("backdrop").classList.remove("show"); };
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
@@ -57,8 +85,8 @@ $("orderForm").addEventListener("submit", async e => {
   if (!Object.keys(cart).length) { msg.textContent = "Add something first."; return; }
   if (!cfg.orderEndpoint) { msg.textContent = "Ordering isn't switched on yet. Check back soon."; return; }
   const f = new FormData(e.target);
-  const items = Object.entries(cart).map(([id, q]) => { const p = products.find(x => x.id === id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
-  const total = Object.entries(cart).reduce((s, [id, q]) => s + products.find(x => x.id === id).price * q, 0);
+  const items = Object.entries(cart).map(([id, q]) => { const p = item(id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
+  const total = Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0);
   f.append("order", items.join("\n")); f.append("total", fmt(total)); f.append("_subject", `Bodge order: ${fmt(total)}`);
   const btn = e.target.querySelector("button"); btn.disabled = true; msg.textContent = "Sending…";
   try {

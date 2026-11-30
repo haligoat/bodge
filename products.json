@@ -1,9 +1,10 @@
 [
   {
     "id": "macropad",
-    "name": "Macropad",
-    "description": "Four arrow keys and a knob, with RGB, on a XIAO RP2040. Plug it in over USB and it just works.",
-    "price": 15,
+    "name": "Custom Macropad",
+    "description": "You pick the number of keys, and the layout, knobs, lighting and case are up to you. Order it, then we'll email you to work out the details.",
+    "price": 12,
+    "custom": { "perUnit": 1, "unitLabel": "keys", "min": 1, "max": 100, "default": 4 },
     "image": "images/macropad.svg",
     "inStock": true
   },
