@@ -47,7 +47,7 @@ function renderProducts() {
       ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : ""}
       <div class="body">
         <h3>${esc(p.name)}</h3>
-        <p>${esc(p.description)}</p>
+        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
         ${p.custom ? `<label class="units">How many ${esc(p.custom.unitLabel)}?
           <input type="number" data-units="${esc(p.id)}" min="${p.custom.min}" max="${p.custom.max}" value="${p.custom.default}"></label>
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}

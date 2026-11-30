@@ -2,7 +2,6 @@
   {
     "id": "macropad",
     "name": "Custom Macropad / Keyboard",
-    "description": "Drag and drop your own layout, from a 3×3 macropad to a full 100% keyboard. Switches are charged at Micro Center Akko prices, and keycaps are optional. We'll email you to work out the rest.",
     "price": 12,
     "builder": true,
     "image": "images/macropad.svg",
@@ -11,7 +10,6 @@
   {
     "id": "bike-computer",
     "name": "Bike Computer",
-    "description": "Shows your speed, distance and ride time on your handlebars. Pick the screen, sensors and extras you want.",
     "price": 25,
     "image": "images/bike-computer.svg",
     "inStock": true,
