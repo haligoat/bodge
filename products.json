@@ -2,7 +2,7 @@
   {
     "id": "macropad",
     "name": "Custom Macropad / Keyboard",
-    "description": "Drag and drop your own layout, from a 3×3 macropad to a full 100% keyboard. $12 base + $1 per key + $6 per knob. We'll email you to work out the rest.",
+    "description": "Drag and drop your own layout, from a 3×3 macropad to a full 100% keyboard. $12 base + $0.50 per key + $6 per knob. We'll email you to work out the rest.",
     "price": 12,
     "builder": true,
     "image": "images/macropad.svg",

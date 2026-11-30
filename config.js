@@ -5,5 +5,5 @@ window.BODGE = {
   orderEndpoint: "",
   currency: "USD",
   // Custom board pricing (builder.html)
-  build: { base: 12, perKey: 1, perEncoder: 6 },
+  build: { base: 12, perKey: 0.5, perEncoder: 6 },
 };
