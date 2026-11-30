@@ -127,7 +127,7 @@ $("orderForm").addEventListener("submit", async e => {
   btn.disabled = false;
 });
 
-// About section: split into words, reveal them as the section scrolls past.
+// About section: words spiral down from above into place as you scroll.
 (() => {
   const sec = document.querySelector(".scrolly"); if (!sec) return;
   const words = [];
@@ -135,15 +135,28 @@ $("orderForm").addEventListener("submit", async e => {
     el.innerHTML = el.textContent.split(/(\s+)/).map(t => /^\s+$/.test(t) ? t : `<span class="w">${esc(t)}</span>`).join("");
     words.push(...el.querySelectorAll(".w"));
   });
-  const hot = new Set(["Bodge", "hacky", "works.", "cheap", "simple.", "Ordering"]);
+  const hot = new Set(["Bodge", "hacky", "works.", "cheap", "Ordering"]);
+  words.forEach(w => { if (hot.has(w.textContent.replace(/"/g, ""))) w.classList.add("hot"); });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const N = words.length, ease = t => 1 - Math.pow(1 - t, 3);
   const tick = () => {
     const r = sec.getBoundingClientRect(), span = r.height - innerHeight;
-    const p = Math.min(1, Math.max(0, -r.top / (span * 0.85)));
-    const n = Math.round(p * words.length);
-    words.forEach((w, i) => { w.classList.toggle("on", i < n); w.classList.toggle("hot", i < n && hot.has(w.textContent.replace(/["]/g, ""))); });
+    const p = Math.min(1, Math.max(0, -r.top / (span * 0.9)));
+    const R = Math.min(innerWidth, 900) * 0.45;
+    words.forEach((w, i) => {
+      const start = (i / N) * 0.75;                       // each word starts a little later
+      const t = ease(Math.min(1, Math.max(0, (p - start) / 0.25)));
+      const left = 1 - t;                                 // 1 = far up the spiral, 0 = landed
+      const ang = left * 4 * Math.PI + i * 0.6;           // two full turns on the way down
+      const x = Math.cos(ang) * R * left;
+      const y = Math.sin(ang) * R * 0.35 * left - left * innerHeight * 0.9;
+      w.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(left * 540).toFixed(0)}deg) scale(${(0.4 + 0.6 * t).toFixed(3)})`;
+      w.style.opacity = (0.05 + 0.95 * t).toFixed(3);
+    });
   };
-  addEventListener("scroll", tick, { passive: true }); addEventListener("resize", tick); tick();
+  let raf = 0;
+  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tick(); }); }, { passive: true });
+  addEventListener("resize", tick); tick();
 })();
 $("yr").textContent = new Date().getFullYear();
 load();
