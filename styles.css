@@ -36,3 +36,13 @@ input,textarea{font:inherit;padding:8px;border:2px solid var(--line);background:
 .msg{min-height:1.2em;font-size:.9rem}
 .backdrop{position:fixed;inset:0;background:#0007;display:none;z-index:15}.backdrop.show{display:block}
 @media (max-width:600px){.top{padding:12px 16px}nav a{display:none}.hero,.shop,.about{padding-left:16px;padding-right:16px}}
+
+/* About: words light up as you scroll */
+.scrolly{min-height:250vh;max-width:none;padding:0}
+.scrolly-inner{position:sticky;top:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;max-width:900px;margin:auto;padding:24px}
+.scrolly-inner h2{font-size:clamp(1.8rem,5vw,3rem);margin:0 0 20px}
+.scrolly-inner p{font-size:clamp(1.15rem,2.6vw,1.6rem);line-height:1.45;margin:0 0 20px}
+.scrolly .w{opacity:.12;transition:opacity .25s,color .25s}
+.scrolly .w.on{opacity:1}
+.scrolly .w.hot{color:#141414;background:var(--accent)}
+@media (prefers-reduced-motion:reduce){.scrolly{min-height:0}.scrolly-inner{position:static;min-height:0}.scrolly .w{opacity:1}}

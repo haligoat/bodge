@@ -127,5 +127,23 @@ $("orderForm").addEventListener("submit", async e => {
   btn.disabled = false;
 });
 
+// About section: split into words, reveal them as the section scrolls past.
+(() => {
+  const sec = document.querySelector(".scrolly"); if (!sec) return;
+  const words = [];
+  sec.querySelectorAll("h2, p").forEach(el => {
+    el.innerHTML = el.textContent.split(/(\s+)/).map(t => /^\s+$/.test(t) ? t : `<span class="w">${esc(t)}</span>`).join("");
+    words.push(...el.querySelectorAll(".w"));
+  });
+  const hot = new Set(["Bodge", "hacky", "works.", "cheap", "simple.", "Ordering"]);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const tick = () => {
+    const r = sec.getBoundingClientRect(), span = r.height - innerHeight;
+    const p = Math.min(1, Math.max(0, -r.top / (span * 0.85)));
+    const n = Math.round(p * words.length);
+    words.forEach((w, i) => { w.classList.toggle("on", i < n); w.classList.toggle("hot", i < n && hot.has(w.textContent.replace(/["]/g, ""))); });
+  };
+  addEventListener("scroll", tick, { passive: true }); addEventListener("resize", tick); tick();
+})();
 $("yr").textContent = new Date().getFullYear();
 load();
