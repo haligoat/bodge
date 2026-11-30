@@ -19,7 +19,7 @@ mark{background:var(--accent);color:#141414;padding:0 .15em}
 .card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-bottom:2px solid var(--line);background:#ddd}
 .card .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
 .card h3{margin:0}.card p{margin:0;color:var(--muted);font-size:.9rem;flex:1}
-.units{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.9rem}.units input{width:80px}
+.units{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.9rem}.units input{width:80px}.units select{font:inherit;max-width:60%;padding:4px;border:2px solid var(--line);background:var(--card);color:var(--fg)}
 .card small{color:var(--muted)}
 .price{font-weight:900;font-size:1.1rem}
 .empty{border:2px dashed var(--line);padding:40px;text-align:center;color:var(--muted)}

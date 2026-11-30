@@ -18,6 +18,14 @@ function item(key) {
   const [id, u] = key.split(":");
   const p = products.find(x => x.id === id);
   if (!p) return null;
+  if (p.options) {
+    const picks = (u || "").split(".").map(Number);
+    if (picks.length !== p.options.length) return null;
+    const chosen = p.options.map((o, i) => o.choices[picks[i]]);
+    if (chosen.some(c => !c)) return null;
+    const extras = chosen.filter(c => c.add || !c.default).map(c => c.label);
+    return { name: `${p.name}${extras.length ? " (" + extras.join(", ") + ")" : ""}`, price: p.price + chosen.reduce((s, c) => s + (c.add || 0), 0) };
+  }
   if (!p.custom) return { name: p.name, price: p.price };
   const units = Number(u);
   if (!(units >= p.custom.min && units <= p.custom.max)) return null;
@@ -43,6 +51,8 @@ function renderProducts() {
         ${p.custom ? `<label class="units">How many ${esc(p.custom.unitLabel)}?
           <input type="number" data-units="${esc(p.id)}" min="${p.custom.min}" max="${p.custom.max}" value="${p.custom.default}"></label>
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
+        ${p.options ? p.options.map((o, i) => `<label class="units">${esc(o.name)}
+          <select data-opt="${esc(p.id)}" data-i="${i}">${o.choices.map((c, j) => `<option value="${j}"${c.default ? " selected" : ""}>${esc(c.label)}${c.add ? ` (+${fmt(c.add)})` : ""}</option>`).join("")}</select></label>`).join("") : ""}
         <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
         ${p.builder ? `<a class="btn" href="builder.html" style="text-align:center">Design yours →</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>`}
       </div>
@@ -67,6 +77,7 @@ document.addEventListener("click", e => {
   if (t.dataset.add) {
     let key = t.dataset.add;
     const p = products.find(x => x.id === key);
+    if (p.options) key += ":" + optPicks(p).join(".");
     if (p.custom) {
       const n = Math.round(Number(document.querySelector(`[data-units="${CSS.escape(key)}"]`).value));
       if (!(n >= p.custom.min && n <= p.custom.max)) { alert(`Pick ${p.custom.min}–${p.custom.max} ${p.custom.unitLabel}.`); return; }
@@ -82,7 +93,13 @@ document.addEventListener("input", e => {
   const p = products.find(x => x.id === id); const n = Number(e.target.value);
   $("price-" + id).textContent = n >= p.custom.min && n <= p.custom.max ? fmt(p.price + p.custom.perUnit * Math.round(n)) : "—";
 });
-const openCart =() => { $("cart").classList.add("open"); $("backdrop").classList.add("show"); };
+const optPicks = p => p.options.map((o, i) => Number(document.querySelector(`[data-opt="${CSS.escape(p.id)}"][data-i="${i}"]`).value));
+document.addEventListener("change", e => {
+  const id = e.target.dataset.opt; if (!id) return;
+  const p = products.find(x => x.id === id);
+  $("price-" + id).textContent = fmt(item(id + ":" + optPicks(p).join(".")).price);
+});
+const openCart = () => { $("cart").classList.add("open"); $("backdrop").classList.add("show"); };
 const closeCart = () => { $("cart").classList.remove("open"); $("backdrop").classList.remove("show"); };
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
