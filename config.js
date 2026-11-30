@@ -5,6 +5,6 @@ window.BODGE = {
   orderEndpoint: "",
   currency: "USD",
   // Custom board pricing (builder.html)
-  // Switches are charged per Akko 45-pack (~$9), rounded up to whole packs.
-  build: { base: 12, packSize: 45, packPrice: 9, perEncoder: 6 },
+  // Switches are charged per Akko 45-pack (Micro Center, $17.99), rounded up to whole packs.
+  build: { base: 12, packSize: 45, packPrice: 17.99, perEncoder: 6 },
 };
