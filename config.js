@@ -20,9 +20,9 @@ window.BODGE = {
     ],
     packSize: 45,
     perEncoder: 6,
-    // Keycap choices. Prices are per key. Printed prices are a guess: confirm with your print cost.
-    keycaps: { none: 0, standard: 0.35, printed: 1.25 },
-    keycapLabels: { none: "no keycaps", standard: "standard keycaps", printed: "3D printed keycaps" },
+    // Keycap choices. Prices are per key. Printed prices are guesses (PLA base, ABS and carbon fiber cost more): confirm with your print cost.
+    keycaps: { none: 0, standard: 0.35, "printed-pla": 1.25, "printed-abs": 1.5, "printed-cf": 2.0 },
+    keycapLabels: { none: "no keycaps", standard: "standard keycaps", "printed-pla": "3D printed keycaps (PLA)", "printed-abs": "3D printed keycaps (ABS)", "printed-cf": "3D printed keycaps (carbon fiber PLA)" },
     // Base covers the PCB, controller, diodes and case, and grows with board size.
     bases: [ { upTo: 20, price: 15 }, { upTo: 70, price: 30 }, { upTo: Infinity, price: 40 } ],
   },
