@@ -46,3 +46,26 @@ input,textarea{font:inherit;padding:8px;border:2px solid var(--line);background:
 .scrolly .w{display:inline-block;will-change:transform,opacity}
 .scrolly .w.hot{color:#141414;background:var(--accent);padding:0 .1em}
 @media (prefers-reduced-motion:reduce){.scrolly{min-height:0}.scrolly-inner{position:static;min-height:0}.scrolly .w{opacity:1;transform:none}}
+
+/* Nothing-inspired pass: monochrome, airy, thin type, pill buttons, soft cards */
+body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:-.01em}
+.logo{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:500;letter-spacing:.12em}
+.logo span{color:var(--fg)}
+.top{border-bottom:none;background:transparent;backdrop-filter:blur(8px)}
+.hero h1{font-weight:300;letter-spacing:-.03em}
+.hero h1 mark{background:none;color:var(--fg);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:.12em}
+.hero p{font-size:1.1rem;color:var(--muted)}
+.btn,.cart-btn{border:none;border-radius:999px;background:var(--fg);color:var(--bg);box-shadow:none;padding:12px 22px;font-weight:500}
+.btn:active,.cart-btn:active{transform:scale(.98);box-shadow:none}
+.btn:disabled{opacity:.4}
+.card{border:none;border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06);overflow:hidden}
+.card img{border-bottom:none;background:#ececec}
+.card .body .btn{align-self:flex-start}
+.shop h2,.about h2,.hero h1{font-weight:300}
+.grid{gap:28px}
+input,textarea,select{border:1px solid var(--line);border-radius:12px}
+.cart{border-left:none;box-shadow:-8px 0 30px rgba(0,0,0,.08)}
+.cart .btn{align-self:flex-start}
+footer{border-top:none;font-size:.85rem}
+.empty{border:1px dashed var(--muted);border-radius:18px}
+@media (prefers-color-scheme:dark){.card{box-shadow:none;border:1px solid #2a2a2a}}
