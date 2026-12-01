@@ -36,10 +36,13 @@ async function load() {
   try { products = await (await fetch("products.json", { cache: "no-store" })).json(); } catch { products = []; }
   for (const key of Object.keys(cart)) if (!item(key)) delete cart[key];
   renderProducts(); renderCart();
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
+  document.querySelectorAll(".card, .steps li").forEach((el, i) => { el.classList.add("reveal"); el.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(el); });
   if (location.hash === "#cart") openCart();
 }
 
 function renderProducts() {
+  document.documentElement.classList.add("js");
   const el = $("products");
   if (!products.length) { el.innerHTML = `<div class="empty">Nothing here yet. Stuff is being bodged. Check back soon.</div>`; return; }
   el.innerHTML = products.map(p => `

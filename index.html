@@ -6,7 +6,7 @@
 <title>Bodge</title>
 <meta name="description" content="Bodge — simple hardware, cheap. It works. Don't ask how.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffd400'/><text x='16' y='23' font-size='20' font-family='monospace' font-weight='bold' text-anchor='middle'>B</text></svg>">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=flow">
 </head>
 <body>
 <header class="top">
@@ -24,8 +24,16 @@
   <a class="btn" href="#shop">See the stuff</a>
 </section>
 
+<section class="steps" aria-label="How it works">
+  <ol>
+    <li><span>01</span><h3>Pick</h3><p>Choose a product and customise it, or start from a preset layout.</p></li>
+    <li><span>02</span><h3>Confirm</h3><p>We email you the final total and details before anything is made.</p></li>
+    <li><span>03</span><h3>Build</h3><p>We make it, then send it to you with tracking.</p></li>
+  </ol>
+</section>
+
 <section id="shop" class="shop">
-  <h2>The stuff</h2>
+  <div class="sechead"><h2>The stuff</h2><p>Everything here is made to order.</p></div>
   <div id="products" class="grid"></div>
 </section>
 
@@ -55,6 +63,6 @@
 <div id="backdrop" class="backdrop"></div>
 
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=flow"></script>
 </body>
 </html>
