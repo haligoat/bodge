@@ -13,6 +13,8 @@ function buildInfo(b) {
   const pr = window.bodgePrice(b.layout, b.keycaps, b.switch);
   return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${pr.keycaps === "none" ? ", no keycaps" : ", " + cfg.build.keycapLabels[pr.keycaps]}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
 }
+// Cheapest possible custom board: one key, standard caps, cheapest switch.
+const minBuild = () => window.bodgePrice([{ t: "k", x: 0, y: 0, w: 1, h: 1 }], "standard", cfg.build.switches[0].id).total;
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
   const [id, u] = key.split(":");
@@ -39,6 +41,7 @@ async function load() {
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
   document.querySelectorAll(".card, .steps li").forEach((el, i) => { el.classList.add("reveal"); el.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(el); });
   if (location.hash === "#cart") openCart();
+  addEventListener("hashchange", () => { if (location.hash === "#cart") openCart(); });
 }
 
 function renderProducts() {
@@ -56,8 +59,8 @@ function renderProducts() {
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
         ${p.options ? p.options.map((o, i) => `<label class="units">${esc(o.name)}
           <select data-opt="${esc(p.id)}" data-i="${i}">${o.choices.map((c, j) => `<option value="${j}"${c.default ? " selected" : ""}>${esc(c.label)}${c.add ? ` (+${fmt(c.add)})` : ""}</option>`).join("")}</select></label>`).join("") : ""}
-        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
-        ${p.builder ? `<a class="btn" href="builder.html" style="text-align:center">Design yours →</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>`}
+        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.builder ? minBuild() : p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
+        ${p.builder ? `<a class="btn" href="#builder" style="text-align:center">Design yours →</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Sold out" : "Add to cart"}</button>`}
       </div>
     </div>`).join("");
 }

@@ -9,60 +9,7 @@
 <link rel="stylesheet" href="styles.css?v=flow">
 </head>
 <body>
-<header class="top">
-  <a class="logo" href="#">BODGE<span>.</span></a>
-  <nav>
-    <a href="#shop">Shop</a>
-    <a href="#about">About</a>
-    <button id="cartBtn" class="cart-btn">Cart (<span id="cartCount">0</span>)</button>
-  </nav>
-</header>
-
-<section class="hero">
-  <h1>Simple hardware.<br><mark>Cheap.</mark></h1>
-  <p>Boards, gadgets and odd little things. Designed fast, built cheap, and they work.</p>
-  <a class="btn" href="#shop">See the stuff</a>
-</section>
-
-<section class="steps" aria-label="How it works">
-  <ol>
-    <li><span>01</span><h3>Pick</h3><p>Choose a product and customise it, or start from a preset layout.</p></li>
-    <li><span>02</span><h3>Confirm</h3><p>We email you the final total and details before anything is made.</p></li>
-    <li><span>03</span><h3>Build</h3><p>We make it, then send it to you with tracking.</p></li>
-  </ol>
-</section>
-
-<section id="shop" class="shop">
-  <div class="sechead"><h2>The stuff</h2><p>Everything here is made to order.</p></div>
-  <div id="products" class="grid"></div>
-</section>
-
-<section id="about" class="about scrolly">
-  <div class="scrolly-inner">
-  <h2>What is this</h2>
-  <p>"Bodge" is hardware slang for a quick, hacky fix that somehow works. That's the whole idea. No fancy packaging and no markup for the brand. Just simple hardware at close to what it costs to make.</p>
-  <p>Ordering is simple. Add things to your cart and send the order, and we'll email you back with the total and payment details.</p>
-  </div>
-</section>
-
-<footer>© <span id="yr"></span> Bodge · solder fumes included at no extra charge · <a href="terms.html">Terms</a></footer>
-
-<aside id="cart" class="cart" aria-hidden="true">
-  <div class="cart-head"><h2>Cart</h2><button id="closeCart" aria-label="Close">✕</button></div>
-  <div id="cartItems"></div>
-  <p class="total">Total: <strong id="cartTotal">$0.00</strong></p>
-  <form id="orderForm">
-    <input name="name" placeholder="Name" required>
-    <input name="email" type="email" placeholder="Email" required>
-    <textarea name="address" placeholder="Shipping address" rows="3" required></textarea>
-    <textarea name="notes" placeholder="Notes: what you want (layout, knobs, colors…)" rows="2"></textarea>
-    <button class="btn" type="submit">Send order</button>
-    <p id="orderMsg" class="msg"></p>
-  </form>
-</aside>
-<div id="backdrop" class="backdrop"></div>
-
 <script src="config.js?v=caps"></script>
-<script src="app.js?v=flow"></script>
+<script src="site.js?v=js"></script>
 </body>
 </html>

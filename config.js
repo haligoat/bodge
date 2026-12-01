@@ -2,7 +2,7 @@
 window.BODGE = {
   // 1. Make a free form at https://formspree.io (it emails you every order).
   // 2. Paste its endpoint here, e.g. "https://formspree.io/f/abcdwxyz"
-  orderEndpoint: "",
+  orderEndpoint: "https://formspree.io/f/xbgovbpn",
   currency: "USD",
   // Custom board pricing (builder.html)
   // Custom board pricing (builder.html). Edit the numbers here.
@@ -23,8 +23,8 @@ window.BODGE = {
     // Keycap choices. Prices are per key. Printed prices are guesses (PLA base, ABS and carbon fiber cost more): confirm with your print cost.
     keycaps: { none: 0, standard: 0.35, "printed-pla": 0.5, "printed-abs": 0.6, "printed-cf": 0.85 },
     keycapLabels: { none: "no keycaps", standard: "standard keycaps", "printed-pla": "3D printed keycaps (PLA)", "printed-abs": "3D printed keycaps (ABS)", "printed-cf": "3D printed keycaps (carbon fiber PLA)" },
-    // Base covers the PCB, controller, diodes and case, and grows with board size.
-    bases: [ { upTo: 20, price: 15 }, { upTo: 70, price: 30 }, { upTo: Infinity, price: 40 } ],
+    // Base covers the PCB, controller, diodes and case. $15 up to 20 keys, then +$0.25 per extra key (no price jumps).
+    baseFlat: 15, baseFlatKeys: 20, basePerKeyAfter: 0.25,
   },
 };
 
@@ -35,8 +35,8 @@ window.bodgePrice = (layout, keycaps, switchId) => {
   const P = window.BODGE.build;
   const k = layout.filter(i => i.t === "k").length, e = layout.filter(i => i.t === "e").length;
   if (!k && !e) return { k, e, base: 0, switches: 0, knobs: 0, caps: 0, total: 0 };
-  const base = P.bases.find(b => k <= b.upTo).price;
   const r2 = n => Math.round(n * 100) / 100;
+  const base = r2(P.baseFlat + Math.max(0, k - P.baseFlatKeys) * P.basePerKeyAfter);
   const sw = window.bodgeSwitch(switchId);
   const keys = layout.filter(i => i.t === "k");
   const switches = r2(keys.reduce((s, i) => s + window.bodgeSwitch(i.sw || switchId).packPrice / P.packSize, 0));
