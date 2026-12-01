@@ -9,115 +9,15 @@
   },
   {
     "id": "bike-computer",
-    "name": "Bike Computer",
-    "price": 25,
+    "name": "Bike Computer (GPS, ANT+, Bluetooth, e-ink screen)",
+    "price": 43,
     "image": "images/bike-computer.svg",
-    "inStock": true,
-    "options": [
-      {
-        "name": "Screen",
-        "choices": [
-          {
-            "label": "1.3\" OLED",
-            "default": true
-          },
-          {
-            "label": "2.9\" e-ink (sunlight readable)",
-            "add": 8
-          },
-          {
-            "label": "2\" color LCD",
-            "add": 6
-          }
-        ]
-      },
-      {
-        "name": "GPS",
-        "choices": [
-          {
-            "label": "No GPS (wheel sensor)",
-            "default": true
-          },
-          {
-            "label": "GPS module",
-            "add": 10
-          }
-        ]
-      },
-      {
-        "name": "Sensors",
-        "choices": [
-          {
-            "label": "None",
-            "default": true
-          },
-          {
-            "label": "Cadence sensor",
-            "add": 7
-          },
-          {
-            "label": "Bluetooth heart rate support",
-            "add": 4
-          },
-          {
-            "label": "Cadence + heart rate",
-            "add": 10
-          }
-        ]
-      },
-      {
-        "name": "Battery",
-        "choices": [
-          {
-            "label": "Standard (~10 h)",
-            "default": true
-          },
-          {
-            "label": "Big (~25 h)",
-            "add": 5
-          }
-        ]
-      },
-      {
-        "name": "Extras",
-        "choices": [
-          {
-            "label": "None",
-            "default": true
-          },
-          {
-            "label": "Front light",
-            "add": 6
-          },
-          {
-            "label": "Buzzer alerts",
-            "add": 2
-          },
-          {
-            "label": "Light + buzzer",
-            "add": 7
-          }
-        ]
-      },
-      {
-        "name": "Case color",
-        "choices": [
-          {
-            "label": "Black",
-            "default": true
-          },
-          {
-            "label": "White"
-          },
-          {
-            "label": "Yellow"
-          },
-          {
-            "label": "Custom (we'll ask)",
-            "add": 3
-          }
-        ]
-      }
-    ]
+    "inStock": true
+  },
+  {
+    "id": "cadence-sensor",
+    "name": "Cadence Sensor (ANT+ / Bluetooth)",
+    "price": 7,
+    "inStock": true
   }
 ]
