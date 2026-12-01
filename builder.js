@@ -81,9 +81,9 @@ function render() {
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
-  const pr = window.bodgePrice(items, $("caps").checked, $("sw").value), k = pr.k, e = pr.e;
+  const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
   $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + ($("caps").checked ? ` + keycaps ${money(pr.caps)}` : " (no keycaps)");
+  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}`);
   syncKeySw();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
@@ -145,7 +145,7 @@ $("add").onclick = () => {
   const id = Date.now().toString(36);
   let builds = {}, cart = {};
   try { builds = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
-  builds[id] = { keycaps: $("caps").checked, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) };
+  builds[id] = { keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) };
   cart["build:" + id] = 1;
   try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
   catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
@@ -153,6 +153,8 @@ $("add").onclick = () => {
 };
 
 $("caps").onchange = render;
+for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v + (P.keycaps[k] ? ` · ${money(P.keycaps[k])}/key` : ""), k));
+$("caps").value = "standard";
 for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(s.packPrice / P.packSize)}/switch`, s.id));
 $("sw").onchange = render;
 $("keysw").add(new Option("Board default", ""));

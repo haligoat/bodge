@@ -20,7 +20,9 @@ window.BODGE = {
     ],
     packSize: 45,
     perEncoder: 6,
-    perKeycap: 0.35,       // optional keycaps, about $35 for a full set
+    // Keycap choices. Prices are per key. Printed prices are a guess: confirm with your print cost.
+    keycaps: { none: 0, standard: 0.35, printed: 1.25 },
+    keycapLabels: { none: "no keycaps", standard: "standard keycaps", printed: "3D printed keycaps" },
     // Base covers the PCB, controller, diodes and case, and grows with board size.
     bases: [ { upTo: 20, price: 15 }, { upTo: 70, price: 30 }, { upTo: Infinity, price: 40 } ],
   },
@@ -29,6 +31,7 @@ window.BODGE = {
 // One price function used by both the builder and the cart.
 window.bodgeSwitch = id => window.BODGE.build.switches.find(s => s.id === id) || window.BODGE.build.switches[0];
 window.bodgePrice = (layout, keycaps, switchId) => {
+  if (keycaps === true) keycaps = "standard"; else if (!keycaps) keycaps = "none";
   const P = window.BODGE.build;
   const k = layout.filter(i => i.t === "k").length, e = layout.filter(i => i.t === "e").length;
   if (!k && !e) return { k, e, base: 0, switches: 0, knobs: 0, caps: 0, total: 0 };
@@ -38,6 +41,6 @@ window.bodgePrice = (layout, keycaps, switchId) => {
   const keys = layout.filter(i => i.t === "k");
   const switches = r2(keys.reduce((s, i) => s + window.bodgeSwitch(i.sw || switchId).packPrice / P.packSize, 0));
   const mixed = keys.some(i => i.sw && i.sw !== sw.id);
-  const knobs = e * P.perEncoder, caps = keycaps ? r2(k * P.perKeycap) : 0;
-  return { k, e, sw, mixed, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
+  const knobs = e * P.perEncoder, caps = r2(k * (P.keycaps[keycaps] || 0));
+  return { k, e, sw, mixed, keycaps, base, switches, knobs, caps, total: r2(base + switches + knobs + caps) };
 };
