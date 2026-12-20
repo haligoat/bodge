@@ -83,7 +83,7 @@ function render() {
   });
   const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
   $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}`);
+  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : (pr.caps ? ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}` : " + free 3D printed keycaps"));
   syncKeySw();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
@@ -154,8 +154,8 @@ $("add").onclick = () => {
 
 $("caps").onchange = render;
 for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v + (P.keycaps[k] ? ` · ${money(P.keycaps[k])}/key` : ""), k));
-$("caps").value = "standard";
-for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(s.packPrice / P.packSize)}/switch`, s.id));
+$("caps").value = "printed";
+for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(window.bodgePerSwitch(s))}/switch`, s.id));
 $("sw").onchange = render;
 $("keysw").add(new Option("Board default", ""));
 for (const s of P.switches) $("keysw").add(new Option(s.name, s.id));
