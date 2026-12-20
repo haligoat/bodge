@@ -21,7 +21,6 @@ Edit `products.json`:
 Put images in `images/`. Then commit and push, and the site updates in about a minute.
 
 ## Turn on orders and accounts
-Customers sign in with Google, share their link to unlock ordering, and get 15% off an order for each friend who joins.
-1. Set up Firebase and paste its web settings into `config.js` as `firebase`. Steps: `../order-link/SETUP.md`.
-2. Paste `firestore.rules` into Firebase. These rules are what really enforce accounts and discounts.
-3. `orderEndpoint` (Formspree) is optional: it emails you a heads-up for each order.
+Orders, signups and share links all go through Formspree (`orderEndpoint` in `config.js`): each email has a `bodge_data` block.
+Customers make an account (kept in their browser), share their link to unlock ordering, and earn 15% off an order for each friend who makes an account with it.
+Your Mac turns those emails into order folders and works out who has a reward: see `../order-link/SETUP.md`.

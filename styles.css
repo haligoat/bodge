@@ -95,3 +95,4 @@ footer{padding:48px 24px;font-size:.85rem}
 .account p{margin:0 0 10px;font-size:.9rem;line-height:1.5}
 .off:empty,.account .msg:empty{display:none}
 .linkish{font:inherit;background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer}
+.signup{margin-top:8px}.signup details{font-size:.85rem}.signup details input{margin-top:6px;width:100%;box-sizing:border-box}

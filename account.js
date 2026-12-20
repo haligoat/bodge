@@ -1,67 +1,61 @@
-// Accounts, share links and rewards. Sign-in is Google; the data lives in Firebase (see ../order-link/SETUP.md).
-// The real checks are in firestore.rules on Google's side. This file only shows the right thing.
+// Accounts and share links, with no account service: the account lives in this browser, and the signup is
+// emailed to the shop through Formspree. The shop's Mac (BODGE_BUSINESS/order-link) keeps the real list of
+// accounts and works out the 15% rewards when it imports orders.
 (() => {
-  const conf = (window.BODGE || {}).firebase, SDK = "https://www.gstatic.com/firebasejs/12.9.0/";
-  const listeners = new Set();
-  const state = { status: conf ? "loading" : "off", user: null, shared: false, rewards: [], friends: 0, link: "" };
+  const cfg = window.BODGE || {}, listeners = new Set(), KEY = "bodgeAccount";
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
+  const state = { status: cfg.orderEndpoint ? "out" : "off", user: null, shared: false, link: "" };
   const set = patch => { Object.assign(state, patch); listeners.forEach(f => f(state)); };
+  const linkFor = code => `${location.origin}${location.pathname.replace(/index\.html$/, "")}?ref=${code}`;
+  const use = a => set(a ? { status: "in", user: { name: a.name, email: a.email, code: a.code }, shared: !!a.shared, link: linkFor(a.code) } : { status: cfg.orderEndpoint ? "out" : "off", user: null, shared: false, link: "" });
 
-  // A friend's link looks like https://site/?ref=THEIR_ID. Remember it until this person signs in.
+  // A friend's link looks like https://site/?ref=THEIRCODE. Remember it until this person makes an account.
   const ref = new URLSearchParams(location.search).get("ref");
-  try { if (ref && /^[A-Za-z0-9]{10,64}$/.test(ref)) localStorage.setItem("bodgeRef", ref); } catch {}
-  const friend = () => { try { return localStorage.getItem("bodgeRef"); } catch { return null; } };
-
-  let A, F, auth, db;
-  async function start() {
-    const app = await import(SDK + "firebase-app.js");
-    [A, F] = await Promise.all([import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")]);
-    const a = app.initializeApp(conf); auth = A.getAuth(a); db = F.getFirestore(a);
-    A.onAuthStateChanged(auth, u => load(u).catch(e => { console.error(e); set({ status: "error" }); }));
+  try { if (ref && /^[A-Z2-9]{8}$/.test(ref)) localStorage.setItem("bodgeRef", ref); } catch {}
+  const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
+  // The shop's Mac reads this block from the email. Plain text in base64, so email programs can't mangle it.
+  const pack = o => "BODGE1:" + btoa(Array.from(new TextEncoder().encode(JSON.stringify(o)), c => String.fromCharCode(c)).join("")) + ":END";
+  async function send(subject, fields, data) {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.append(k, v);
+    f.append("_subject", subject); f.append("bodge_data", pack(data));
+    const r = await fetch(cfg.orderEndpoint, { method: "POST", body: f, headers: { Accept: "application/json" } });
+    if (!r.ok) throw Error("send failed " + r.status);
   }
-
-  async function load(u) {
-    if (!u) return set({ status: "out", user: null, shared: false, rewards: [], friends: 0, link: "" });
-    const me = F.doc(db, "users", u.uid); let snap = await F.getDoc(me);
-    if (!snap.exists()) {
-      const create = by => {
-        const b = F.writeBatch(db); b.set(me, { shared: false, createdAt: F.serverTimestamp() });
-        if (by) b.set(F.doc(db, "referrals", u.uid), { by, used: null, createdAt: F.serverTimestamp() });
-        return b.commit();
-      };
-      const by = friend();
-      if (by && by !== u.uid) await create(by).catch(e => { if (e.code !== "permission-denied") throw e; return create(null); });  // dead link: still let them in
-      else await create(null);
-      snap = await F.getDoc(me);
-    }
-    try { localStorage.removeItem("bodgeRef"); } catch {}
-    const refs = await F.getDocs(F.query(F.collection(db, "referrals"), F.where("by", "==", u.uid)));
-    set({ status: "in", user: { uid: u.uid, email: u.email, name: u.displayName || "" }, shared: snap.data().shared,
-      friends: refs.size, rewards: refs.docs.filter(d => !d.data().used).map(d => d.id), link: `${location.origin}${location.pathname.replace(/index\.html$/, "")}?ref=${u.uid}` });
-  }
+  const save = a => { localStorage.setItem(KEY, JSON.stringify(a)); use(a); };
 
   window.BodgeAccount = {
     state, onChange: f => { listeners.add(f); f(state); },
-    signIn: () => A.signInWithPopup(auth, new A.GoogleAuthProvider()),
-    signOut: () => A.signOut(auth),
+    pack,
+    /** Makes an account, or with `code`, brings back one made on another device. */
+    async signUp(name, email, code) {
+      name = String(name || "").trim().slice(0, 80); email = String(email || "").trim().slice(0, 120);
+      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error("bad-input");
+      if (code) {
+        code = code.trim().toUpperCase();
+        if (!/^[A-Z2-9]{8}$/.test(code)) throw Error("bad-code");
+        return save({ name, email, code, shared: true });
+      }
+      const a = { name, email, code: newCode(), shared: false }, by = (() => { try { return localStorage.getItem("bodgeRef"); } catch { return null; } })();
+      await send("Bodge signup", { name, email }, { v: 1, kind: "signup", code: a.code, ref: by && by !== a.code ? by : null, name, email, at: new Date().toISOString() });
+      try { localStorage.removeItem("bodgeRef"); } catch {}
+      save(a);
+    },
+    signOut() { localStorage.removeItem(KEY); use(null); },
     /** Opens the phone's share sheet, or copies the link. Returns "shared", "copied" or null if they backed out. */
     async share() {
       let how = "shared";
-      const touch = matchMedia("(pointer: coarse)").matches;
-      if (touch && navigator.share) { try { await navigator.share({ title: "Bodge", text: "Simple hardware, cheap. Here's my link:", url: state.link }); } catch (e) { if (e.name === "AbortError") return null; throw e; } }
+      if (matchMedia("(pointer: coarse)").matches && navigator.share) { try { await navigator.share({ title: "Bodge", text: "Simple hardware, cheap. Here's my link:", url: state.link }); } catch (e) { if (e.name === "AbortError") return null; throw e; } }
       else { await navigator.clipboard.writeText(state.link); how = "copied"; }
-      if (!state.shared) { await F.updateDoc(F.doc(db, "users", state.user.uid), { shared: true }); set({ shared: true }); }
+      const a = load(); if (a && !a.shared) save({ ...a, shared: true });
       return how;
     },
-    /** Saves the order. A reward is spent in the same step, so it can never be used twice. */
-    async order(data) {
-      const reward = state.rewards[0] || null, doc = F.doc(F.collection(db, "orders")), b = F.writeBatch(db);
-      b.set(doc, { uid: state.user.uid, email: state.user.email, data: JSON.stringify(data), discount: reward ? 15 : 0, reward, createdAt: F.serverTimestamp() });
-      if (reward) b.update(F.doc(db, "referrals", reward), { used: doc.id });
-      await b.commit();
-      set({ rewards: state.rewards.slice(1) });
-      return doc.id;
+    /** Emails the order to the shop. Throws if it didn't go through. */
+    async order(fields, data) {
+      const id = Date.now().toString(36) + newCode().toLowerCase();
+      await send(fields._subject, { ...fields, email: state.user.email, order_id: id }, { v: 1, kind: "order", id, code: state.user.code, email: state.user.email, at: new Date().toISOString(), ...data });
+      return id;
     },
-    reload: () => load(auth.currentUser),
   };
-  if (conf) start().catch(e => { console.error(e); set({ status: "error" }); });
+  use(load());
 })();

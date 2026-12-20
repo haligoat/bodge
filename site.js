@@ -10,7 +10,7 @@ const homeView = () => `
   <nav>
     <a href="#shop">Shop</a>
     <a href="#about">About</a>
-    <button id="accountBtn" class="linkish" hidden>Sign in</button>
+    <button id="accountBtn" class="linkish" hidden>Make an account</button>
     <button id="cartBtn" class="cart-btn">Cart (<span id="cartCount">0</span>)</button>
   </nav>
 </header>
@@ -38,7 +38,7 @@ const homeView = () => `
   <div class="scrolly-inner">
   <h2>What is this</h2>
   <p>"Bodge" is hardware slang for a quick, hacky fix that somehow works. That's the whole idea. No fancy packaging and no markup for the brand. Just simple hardware at close to what it costs to make.</p>
-  <p>Ordering is simple. Sign in with Google, share your link with a friend, then send your cart, and we'll email you back with the total and payment details.</p>
+  <p>Ordering is simple. Make an account, share your link with a friend, then send your cart, and we'll email you back with the total and payment details.</p>
   </div>
 </section>
 
@@ -47,7 +47,6 @@ const homeView = () => `
 <aside id="cart" class="cart" aria-hidden="true">
   <div class="cart-head"><h2>Cart</h2><button id="closeCart" aria-label="Close">✕</button></div>
   <div id="cartItems"></div>
-  <p id="cartOff" class="off"></p>
   <p class="total">Total: <strong id="cartTotal">$0.00</strong></p>
   <div id="account" class="account"></div>
   <form id="orderForm" hidden>
@@ -156,7 +155,7 @@ const termsView = () => `
 
 const views = { home: homeView, builder: builderView, terms: termsView };
 const titles = { home: "Bodge", builder: "Bodge Builder", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=1", "app.js?v=three"], builder: ["builder.js?v=three"], terms: [] };
+const pageScripts = { home: ["account.js?v=2", "app.js?v=noaccsvc"], builder: ["builder.js?v=three"], terms: [] };
 
 document.title = titles[current];
 const root = document.createElement("div");

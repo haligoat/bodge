@@ -3,9 +3,6 @@ window.BODGE = {
   // 1. Make a free form at https://formspree.io (it emails you every order).
   // 2. Paste its endpoint here, e.g. "https://formspree.io/f/abcdwxyz"
   orderEndpoint: "https://formspree.io/f/xbgovbpn",
-  // Accounts: paste your Firebase web app settings here (see ../order-link/SETUP.md). These are public, not secrets.
-  // While this is null, nobody can order.
-  firebase: null,
   currency: "USD",
   // Custom board pricing (builder.html)
   // Custom board pricing (builder.html). Edit the numbers here.
