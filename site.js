@@ -155,7 +155,7 @@ const termsView = () => `
 
 const views = { home: homeView, builder: builderView, terms: termsView };
 const titles = { home: "Bodge", builder: "Bodge Builder", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=3", "app.js?v=ten"], builder: ["builder.js?v=cost"], terms: [] };
+const pageScripts = { home: ["account.js?v=3", "app.js?v=groups"], builder: ["builder.js?v=groups"], terms: [] };
 
 document.title = titles[current];
 const root = document.createElement("div");

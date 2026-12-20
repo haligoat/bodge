@@ -7,14 +7,16 @@ window.BODGE = {
   // Custom board pricing (builder.html)
   // Custom board pricing (builder.html). Edit the numbers here.
   build: {
-    // MX-style switches listed at Micro Center (found by web search Dec 20 2026; stock varies by store and is unconfirmed).
-    // packPrice is the price of one pack, pack is how many switches are in it. Kept cheapest per switch first.
+    // MX-style switches. Micro Center ones were found by web search Dec 20 2026 (stock varies by store, unconfirmed).
+    // Outemu ones are from Amazon: only listings with decent reviews and a price we could find.
+    // packPrice is the price of one pack, pack is how many switches are in it.
+    // group sorts them on the site: silent, clicky or medium (everything in between: linear and tactile).
     // Magnetic (Hall effect) switches are left out: they don't work on our boards.
     switches: [
       { id: "cream-yellow-v3", name: "Akko Cream Yellow Pro V3", type: "linear", packPrice: 12.99, pack: 45 },
       { id: "gateron-clear", name: "Gateron Clear (Glorious)", type: "linear", packPrice: 35.99, pack: 120 },
       { id: "green-fog", name: "Akko x MonsGeek Green Fog", type: "linear", packPrice: 13.99, pack: 45 },
-      { id: "creamy-cyan", name: "Akko Creamy Cyan", type: "clicky", packPrice: 13.99, pack: 45 },
+      { id: "creamy-cyan", name: "Akko Creamy Cyan", type: "clicky", group: "clicky", packPrice: 13.99, pack: 45 },
       { id: "kailh-silver", name: "Kailh Silver (Glorious)", type: "linear", packPrice: 36.99, pack: 120 },
       { id: "fox", name: "Glorious Fox Ultralight", type: "linear", packPrice: 39.99, pack: 110 },
       { id: "bittersweet", name: "Akko Bittersweet", type: "", packPrice: 16.99, pack: 45 },
@@ -25,6 +27,10 @@ window.BODGE = {
       { id: "starlit", name: "Akko Starlit", type: "linear", packPrice: 17.99, pack: 45 },
       { id: "cilantro", name: "Akko Cilantro", type: "tactile", packPrice: 18.99, pack: 45 },
       { id: "panda", name: "Glorious Panda", type: "tactile", packPrice: 19.99, pack: 36 },
+      // Amazon. Outemu Blue: about $0.26 per switch (keybumps.com price tracker); RTINGS' best cheap clicky pick.
+      { id: "outemu-blue", name: "Outemu Blue", type: "clicky", group: "clicky", store: "Amazon", packPrice: 0.26, pack: 1 },
+      // Amazon. KPREPUBLIC OTM Outemu Cream Pink, 35 for $11.30, 4.5 stars from 54 ratings.
+      { id: "outemu-cream-pink", name: "Outemu OTM Cream Pink", type: "", store: "Amazon", packPrice: 11.30, pack: 35 },
     ],
     packSize: 45,
     // Keycaps: free 3D printed ones, or none.
@@ -45,6 +51,8 @@ window.BODGE = {
 
 // One price function used by both the builder and the cart.
 window.bodgeSwitch = id => window.BODGE.build.switches.find(s => s.id === id) || window.BODGE.build.switches[0];
+window.bodgeGroup = s => s.group || "medium";
+window.bodgeCheapest = () => window.BODGE.build.switches.reduce((a, s) => window.bodgePerSwitch(s) < window.bodgePerSwitch(a) ? s : a);
 window.bodgePerSwitch = s => s.packPrice / (s.pack || window.BODGE.build.packSize);
 window.bodgePrice = (layout, keycaps, switchId) => {
   if (keycaps === "none" || keycaps === false || !keycaps) keycaps = "none"; else keycaps = "printed";   // older saved builds used other names

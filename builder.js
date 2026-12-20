@@ -155,9 +155,18 @@ $("add").onclick = () => {
 $("caps").onchange = render;
 for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v + (P.keycaps[k] ? ` · ${money(P.keycaps[k])}/key` : ""), k));
 $("caps").value = "printed";
-for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s.type + ")" : ""} · ${money(window.bodgePerSwitch(s))}/switch`, s.id));
+const GROUPS = { silent: "Silent", clicky: "Clicky", medium: "Medium (linear and tactile)" };
+const grouped = (sel, label) => { for (const [g, name] of Object.entries(GROUPS)) {
+  const list = P.switches.filter(s => window.bodgeGroup(s) === g).sort((a, b) => window.bodgePerSwitch(a) - window.bodgePerSwitch(b));
+  if (!list.length) continue;
+  const og = document.createElement("optgroup"); og.label = name;
+  for (const s of list) og.append(new Option(label(s), s.id));
+  sel.append(og);
+} };
+grouped($("sw"), s => `${s.name}${s.type && s.group !== s.type ? " (" + s.type + ")" : ""}${s.store ? " · " + s.store : ""} · ${money(window.bodgePerSwitch(s))}/switch`);
+$("sw").value = window.bodgeCheapest().id;
 $("sw").onchange = render;
 $("keysw").add(new Option("Board default", ""));
-for (const s of P.switches) $("keysw").add(new Option(s.name, s.id));
+grouped($("keysw"), s => s.name);
 items = PRESETS[location.hash.includes("keyboard") ? "60%" : "3×3 + knob"]();
 render();
