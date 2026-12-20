@@ -159,5 +159,5 @@ for (const s of P.switches) $("sw").add(new Option(`${s.name}${s.type ? " (" + s
 $("sw").onchange = render;
 $("keysw").add(new Option("Board default", ""));
 for (const s of P.switches) $("keysw").add(new Option(s.name, s.id));
-items = PRESETS["3×3 + knob"]();
+items = PRESETS[location.hash.includes("keyboard") ? "60%" : "3×3 + knob"]();
 render();

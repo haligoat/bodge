@@ -87,3 +87,11 @@ footer{border-top:none;font-size:.85rem}
 .js .reveal.in{opacity:1;transform:none}
 footer{padding:48px 24px;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){.card,.js .reveal{transition:none;transform:none;opacity:1}}
+
+/* Accounts */
+[hidden]{display:none !important}
+.account{border-top:1px solid var(--line);margin:12px 0;padding-top:12px}
+.account h3{margin:0 0 6px;font-weight:500}
+.account p{margin:0 0 10px;font-size:.9rem;line-height:1.5}
+.off:empty,.account .msg:empty{display:none}
+.linkish{font:inherit;background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer}

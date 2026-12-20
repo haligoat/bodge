@@ -1,10 +1,31 @@
 [
   {
+    "id": "desk-buddy",
+    "name": "Desk Buddy",
+    "description": "A little touchscreen that plugs into your laptop with USB and shows whatever is playing: song, artist and progress, from any app or website. Shows the album cover for the Spotify and Apple Music apps. Tap to play, pause or skip. Mac app included.",
+    "price": 25,
+    "image": "images/desk-buddy.svg",
+    "inStock": false,
+    "soon": true
+  },
+  {
     "id": "macropad",
-    "name": "Custom Macropad / Keyboard",
+    "name": "Custom Macropad",
+    "description": "A few keys and knobs, laid out how you want. Pick your switches and keycaps.",
     "price": 12,
-    "builder": true,
+    "builder": "macropad",
+    "minKeys": 1,
     "image": "images/macropad.svg",
+    "inStock": true
+  },
+  {
+    "id": "keyboard",
+    "name": "Custom Keyboard",
+    "description": "Start from a 40%, 60%, 80% or full-size layout and change anything.",
+    "price": 12,
+    "builder": "keyboard",
+    "minKeys": 47,
+    "image": "images/keyboard.svg",
     "inStock": true
   },
   {
