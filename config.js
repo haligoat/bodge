@@ -27,10 +27,11 @@ window.BODGE = {
       { id: "starlit", name: "Akko Starlit", type: "linear", packPrice: 17.99, pack: 45 },
       { id: "cilantro", name: "Akko Cilantro", type: "tactile", packPrice: 18.99, pack: 45 },
       { id: "panda", name: "Glorious Panda", type: "tactile", packPrice: 19.99, pack: 36 },
-      // Amazon. Outemu Blue: about $0.26 per switch (keybumps.com price tracker); RTINGS' best cheap clicky pick.
-      { id: "outemu-blue", name: "Outemu Blue", type: "clicky", group: "clicky", store: "Amazon", packPrice: 0.26, pack: 1 },
-      // Amazon. KPREPUBLIC OTM Outemu Cream Pink, 35 for $11.30, 4.5 stars from 54 ratings.
-      { id: "outemu-cream-pink", name: "Outemu OTM Cream Pink", type: "", store: "Amazon", packPrice: 11.30, pack: 35 },
+      // Amazon (prices and ratings from the listings, Dec 20 2026). Largest well-reviewed pack of each.
+      { id: "outemu-blue", name: "Outemu Blue", type: "clicky", group: "clicky", store: "Amazon", packPrice: 19.99, pack: 108 },          // 4.6 stars, 131 ratings
+      { id: "outemu-silent-peach", name: "Outemu Silent White Peach", type: "linear", group: "silent", store: "Amazon", packPrice: 19.99, pack: 108 }, // 4.7 stars, 46 ratings
+      { id: "outemu-brown", name: "Outemu Brown", type: "tactile", store: "Amazon", packPrice: 10.99, pack: 32 },                       // 4.6 stars, 902 ratings
+      { id: "outemu-cream-pink", name: "Outemu OTM Cream Pink", type: "", store: "Amazon", packPrice: 11.30, pack: 35 },                // 4.5 stars, 54 ratings
     ],
     packSize: 45,
     // Keycaps: free 3D printed ones, or none.
