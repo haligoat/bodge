@@ -1,44 +1,22 @@
 [
   {
-    "id": "desk-buddy",
-    "name": "Desk Buddy",
-    "description": "A little touchscreen that plugs into your laptop with USB and shows whatever is playing: song, artist and progress, from any app or website. Shows the album cover for the Spotify and Apple Music apps. Tap to play, pause or skip. Mac app included.",
-    "price": 25,
-    "image": "images/desk-buddy.svg",
-    "inStock": false,
-    "soon": true
-  },
-  {
     "id": "macropad",
     "name": "Custom Macropad",
-    "description": "A few keys and knobs, laid out how you want. Pick your switches and keycaps.",
+    "description": "Anywhere from one key to a full control deck. Choose the layout, switches, knobs and keycaps.",
     "price": 12,
     "builder": "macropad",
     "minKeys": 1,
-    "image": "images/macropad.svg",
-    "inStock": true
+    "inStock": true,
+    "tag": "From 1 key"
   },
   {
     "id": "keyboard",
     "name": "Custom Keyboard",
-    "description": "Start from a 40%, 60%, 80% or full-size layout and change anything.",
+    "description": "Start from a 40%, 60%, 80% or full-size layout, then move, add or remove any key.",
     "price": 12,
     "builder": "keyboard",
     "minKeys": 47,
-    "image": "images/keyboard.svg",
-    "inStock": true
-  },
-  {
-    "id": "bike-computer",
-    "name": "Bike Computer (GPS, ANT+, Bluetooth, e-ink screen)",
-    "price": 43,
-    "image": "images/bike-computer.svg",
-    "inStock": true
-  },
-  {
-    "id": "cadence-sensor",
-    "name": "Cadence Sensor (ANT+ / Bluetooth)",
-    "price": 7,
-    "inStock": true
+    "inStock": true,
+    "tag": "From 47 keys"
   }
 ]

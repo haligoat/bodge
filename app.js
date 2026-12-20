@@ -39,7 +39,7 @@ async function load() {
   for (const key of Object.keys(cart)) if (!item(key)) delete cart[key];
   renderProducts(); renderCart();
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
-  document.querySelectorAll(".card, .steps li").forEach((el, i) => { el.classList.add("reveal"); el.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(el); });
+  document.querySelectorAll(".card, .steps li, .about-inner").forEach((el, i) => { el.classList.add("reveal"); el.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(el); });
   if (location.hash === "#cart") openCart();
   addEventListener("hashchange", () => { if (location.hash === "#cart") openCart(); });
 }
@@ -47,11 +47,11 @@ async function load() {
 function renderProducts() {
   document.documentElement.classList.add("js");
   const el = $("products");
-  if (!products.length) { el.innerHTML = `<div class="empty">Nothing here yet. Stuff is being bodged. Check back soon.</div>`; return; }
+  if (!products.length) { el.innerHTML = `<div class="empty">New products are on the way.</div>`; return; }
   el.innerHTML = products.map(p => `
     <div class="card">
-      ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : ""}
       <div class="body">
+        ${p.tag ? `<span class="tag">${esc(p.tag)}</span>` : ""}
         <h3>${esc(p.name)}</h3>
         ${p.description ? `<p>${esc(p.description)}</p>` : ""}
         ${p.custom ? `<label class="units">How many ${esc(p.custom.unitLabel)}?
@@ -60,7 +60,7 @@ function renderProducts() {
         ${p.options ? p.options.map((o, i) => `<label class="units">${esc(o.name)}
           <select data-opt="${esc(p.id)}" data-i="${i}">${o.choices.map((c, j) => `<option value="${j}"${c.default ? " selected" : ""}>${esc(c.label)}${c.add ? ` (+${fmt(c.add)})` : ""}</option>`).join("")}</select></label>`).join("") : ""}
         <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.builder ? minBuild(p.minKeys) : p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
-        ${p.builder ? `<a class="btn" href="#builder-${esc(p.builder)}" style="text-align:center">Design yours →</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? (p.soon ? "Coming soon" : "Sold out") : "Add to cart"}</button>`}
+        ${p.builder ? `<a class="btn" href="#builder-${esc(p.builder)}" style="text-align:center">Design yours</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? (p.soon ? "Coming soon" : "Sold out") : "Add to cart"}</button>`}
       </div>
     </div>`).join("");
 }
@@ -73,7 +73,7 @@ function renderCart() {
     total += p.price * q; count += q;
     return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.price)}</small></span>
       <span class="qty"><button data-dec="${esc(id)}">−</button>${q}<button data-inc="${esc(id)}">+</button></span></div>`;
-  }).join("") : "<p>Cart's empty.</p>";
+  }).join("") : "<p class=\"muted\">Your cart is empty.</p>";
   $("cartTotal").textContent = fmt(total);
   $("cartCount").textContent = count;
 }
@@ -116,13 +116,13 @@ const canOrder = () => account.state.status === "in" && account.state.shared;
 function renderAccount(s) {
   const el = $("account");
   $("orderForm").hidden = !canOrder();
-  $("accountBtn").textContent = s.status === "in" ? "Account" : "Make an account"; $("accountBtn").hidden = s.status === "off";
+  $("accountBtn").textContent = s.status === "in" ? "Account" : "Create account"; $("accountBtn").hidden = s.status === "off";
   el.innerHTML = {
     off: `<p>Ordering isn't switched on yet. Check back soon.</p>`,
-    out: `<h3>Make an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 15% off your next order.</p>
+    out: `<h3>Create an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 15% off your next order.</p>
       <form id="signupForm" class="signup"><input name="name" placeholder="Name" required maxlength="80"><input name="email" type="email" placeholder="Email" required maxlength="120">
       <details><summary>Already have an account?</summary><input name="code" placeholder="Your 8-letter code (end of your link)" maxlength="8" autocapitalize="characters"></details>
-      <button class="btn" type="submit">Make account</button></form>`,
+      <button class="btn" type="submit">Create account</button></form>`,
     in: `<p>Hi ${esc(s.user?.name)}. <button class="linkish" data-acc="out">Sign out</button></p>` + (s.shared
       ? `<p>Get 15% off your next order for each friend who makes an account with your link. We take it off when we email your total.</p><button class="btn alt" data-acc="share">Share your link</button>`
       : `<h3>One step left</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 15% off your next order.</p><button class="btn" data-acc="share">Share your link</button>`),
@@ -151,7 +151,7 @@ $("orderForm").addEventListener("submit", async e => {
   e.preventDefault();
   const msg = $("orderMsg");
   if (!Object.keys(cart).length) { msg.textContent = "Add something first."; return; }
-  if (!canOrder()) { msg.textContent = "Make an account and share your link first."; return; }
+  if (!canOrder()) { msg.textContent = "Create an account and share your link first."; return; }
   const f = new FormData(e.target);
   const items = Object.entries(cart).map(([id, q]) => { const p = item(id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
   const total = r2(Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0));
@@ -166,41 +166,10 @@ $("orderForm").addEventListener("submit", async e => {
     const fields = { name: f.get("name"), address: f.get("address"), notes: f.get("notes"), order: items.join("\n"), total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
     await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines });
     cart = {}; save(); renderCart(); e.target.reset();
-    msg.textContent = "Order sent! We'll email you with the total and payment details.";
-  } catch (err) { console.error(err); msg.textContent = "Couldn't send the order. Try again in a bit."; }
+    msg.textContent = "Order received. We'll email you the final total and payment details.";
+  } catch (err) { console.error(err); msg.textContent = "We couldn't send your order. Please try again in a moment."; }
   btn.disabled = false;
 });
 
-// About section: words spiral down from above into place as you scroll.
-(() => {
-  const sec = document.querySelector(".scrolly"); if (!sec) return;
-  const words = [];
-  sec.querySelectorAll("h2, p").forEach(el => {
-    el.innerHTML = el.textContent.split(/(\s+)/).map(t => /^\s+$/.test(t) ? t : `<span class="w">${esc(t)}</span>`).join("");
-    words.push(...el.querySelectorAll(".w"));
-  });
-  const hot = new Set(["Bodge", "hacky", "works.", "cheap", "Ordering"]);
-  words.forEach(w => { if (hot.has(w.textContent.replace(/"/g, ""))) w.classList.add("hot"); });
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const N = words.length, ease = t => 1 - Math.pow(1 - t, 3);
-  const tick = () => {
-    const r = sec.getBoundingClientRect(), span = r.height - innerHeight;
-    const p = Math.min(1, Math.max(0, -r.top / (span * 0.9)));
-    const R = Math.min(innerWidth, 900) * 0.45;
-    words.forEach((w, i) => {
-      const start = (i / N) * 0.75;                       // each word starts a little later
-      const t = ease(Math.min(1, Math.max(0, (p - start) / 0.25)));
-      const left = 1 - t;                                 // 1 = far up the spiral, 0 = landed
-      const ang = left * 4 * Math.PI + i * 0.6;           // two full turns on the way down
-      const x = Math.cos(ang) * R * left;
-      const y = Math.sin(ang) * R * 0.35 * left - left * innerHeight * 0.9;
-      w.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(left * 540).toFixed(0)}deg) scale(${(0.4 + 0.6 * t).toFixed(3)})`;
-      w.style.opacity = (0.05 + 0.95 * t).toFixed(3);
-    });
-  };
-  let raf = 0;
-  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tick(); }); }, { passive: true });
-  addEventListener("resize", tick); tick();
-})();
 $("yr").textContent = new Date().getFullYear();
 load();

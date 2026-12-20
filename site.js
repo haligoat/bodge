@@ -6,53 +6,54 @@ const current = route();
 
 const homeView = () => `
 <header class="top">
-  <a class="logo" href="#">BODGE<span>.</span></a>
+  <a class="logo" href="#">Bodge<span>.</span></a>
   <nav>
     <a href="#shop">Shop</a>
     <a href="#about">About</a>
-    <button id="accountBtn" class="linkish" hidden>Make an account</button>
+    <button id="accountBtn" class="linkish" hidden>Create account</button>
     <button id="cartBtn" class="cart-btn">Cart (<span id="cartCount">0</span>)</button>
   </nav>
 </header>
 
 <section class="hero">
-  <h1>Simple hardware.<br><mark>Cheap.</mark></h1>
-  <p>Boards, gadgets and odd little things. Designed fast, built cheap, and they work.</p>
-  <a class="btn" href="#shop">See the stuff</a>
+  <p class="eyebrow">Cheap hardware</p>
+  <h1>Good hardware<br>shouldn’t cost much.</h1>
+  <p class="lede">Useful gadgets and custom builds, priced close to what the parts cost. Built by hand, and you see the full price before anything is made.</p>
+  <div class="cta"><a class="btn" href="#shop">Shop now</a><a class="btn ghost" href="#how">How it works</a></div>
 </section>
 
-<section class="steps" aria-label="How it works">
+<section id="how" class="steps" aria-label="How it works">
   <ol>
-    <li><span>01</span><h3>Pick</h3><p>Choose a product and customise it, or start from a preset layout.</p></li>
-    <li><span>02</span><h3>Confirm</h3><p>We email you the final total and details before anything is made.</p></li>
-    <li><span>03</span><h3>Build</h3><p>We make it, then send it to you with tracking.</p></li>
+    <li><span>01</span><h3>Choose</h3><p>Pick a product, or design your own in the browser.</p></li>
+    <li><span>02</span><h3>Confirm</h3><p>We email you the final total and every detail before we start.</p></li>
+    <li><span>03</span><h3>Build</h3><p>Everything is assembled and tested by hand, then shipped with tracking.</p></li>
   </ol>
 </section>
 
 <section id="shop" class="shop">
-  <div class="sechead"><h2>The stuff</h2><p>Everything here is made to order.</p></div>
+  <div class="sechead"><h2>Shop</h2><p>Everything is built to order.</p></div>
   <div id="products" class="grid"></div>
 </section>
 
-<section id="about" class="about scrolly">
-  <div class="scrolly-inner">
-  <h2>What is this</h2>
-  <p>"Bodge" is hardware slang for a quick, hacky fix that somehow works. That's the whole idea. No fancy packaging and no markup for the brand. Just simple hardware at close to what it costs to make.</p>
-  <p>Ordering is simple. Make an account, share your link with a friend, then send your cart, and we'll email you back with the total and payment details.</p>
+<section id="about" class="about">
+  <div class="about-inner">
+    <h2>About Bodge</h2>
+    <p>Bodge makes cheap hardware. We design the circuit boards, cases and firmware ourselves, and build every order by hand.</p>
+    <p>No middleman and no brand markup: you pay for the parts and the work, and nothing else. More products are on the way.</p>
   </div>
 </section>
 
-<footer>© <span id="yr"></span> Bodge · solder fumes included at no extra charge · <a href="#terms">Terms</a></footer>
+<footer><span>© <span id="yr"></span> Bodge</span><a href="#terms">Terms</a></footer>
 
 <aside id="cart" class="cart" aria-hidden="true">
   <div class="cart-head"><h2>Cart</h2><button id="closeCart" aria-label="Close">✕</button></div>
   <div id="cartItems"></div>
-  <p class="total">Total: <strong id="cartTotal">$0.00</strong></p>
+  <p class="total"><span>Total</span><strong id="cartTotal">$0.00</strong></p>
   <div id="account" class="account"></div>
   <form id="orderForm" hidden>
     <input name="name" placeholder="Name" required>
     <textarea name="address" placeholder="Shipping address" rows="3" required></textarea>
-    <textarea name="notes" placeholder="Notes: what you want (layout, knobs, colors…)" rows="2"></textarea>
+    <textarea name="notes" placeholder="Anything we should know (case color, key labels…)" rows="2"></textarea>
     <button class="btn" type="submit">Send order</button>
     <p id="orderMsg" class="msg"></p>
   </form>
@@ -86,7 +87,7 @@ const builderView = () => `
 select{font:inherit;padding:6px}
 </style>
 <header class="top">
-  <a class="logo" href="#">BODGE<span>.</span></a>
+  <a class="logo" href="#">Bodge<span>.</span></a>
   <nav><a href="#shop">Shop</a><a class="cart-btn" href="#cart">Cart</a></nav>
 </header>
 
@@ -115,23 +116,22 @@ select{font:inherit;padding:6px}
 </main>`;
 
 const termsView = () => `
-<style>.legal{max-width:720px;margin:auto;padding:32px 24px 64px}.legal h1{font-weight:300}.legal h2{font-size:1.1rem;margin-top:32px}.legal p,.legal li{line-height:1.6}</style>
-<header class="top"><a class="logo" href="#">BODGE<span>.</span></a><nav><a href="#shop">Shop</a></nav></header>
+<header class="top"><a class="logo" href="#">Bodge<span>.</span></a><nav><a href="#shop">Shop</a></nav></header>
 <main class="legal">
   <h1>Terms of Service</h1>
-  <p><em>Last updated: [DATE]</em></p>
+  <p class="muted">Last updated: December 20, 2026</p>
 
   <h2>1. Who we are</h2>
-  <p>Bodge ("we", "us") sells custom and pre-built hardware through this website. Contact: [EMAIL]. Business address: [ADDRESS].</p>
+  <p>Bodge ("we", "us") sells custom and pre-built hardware through this website. You can reach us by replying to any email we send you about your order.</p>
 
   <h2>2. Orders</h2>
   <p>Placing an order through the site sends us a request. An order is not confirmed until we reply by email with the final total and payment details. We may decline or change an order before confirming it, for example if a part is out of stock.</p>
 
   <h2>3. Prices and payment</h2>
-  <p>Prices are shown in USD and are based on the options you choose (base price, switches, knobs, keycaps and any product options). Switch prices follow the retailer prices we list and may change. Payment is arranged by email after we confirm your order. We do not take card details on this website.</p>
+  <p>Prices are shown in USD and are based on the options you choose (base price, switches, knobs and keycaps). Switch prices follow the retailer prices we list and may change. Payment is arranged by email after we confirm your order. We do not take card details on this website.</p>
 
   <h2>4. Custom builds</h2>
-  <p>Custom boards and bike computers are made to the layout and options you choose. We will email you to confirm details such as layout, switch placement and case colour before we start building. Because each build is made to your order, custom items are not returnable for change of mind, but we will fix or replace items that arrive faulty or do not match the confirmed order.</p>
+  <p>Custom boards are made to the layout and options you choose. We will email you to confirm details such as layout, switch placement and case colour before we start building. Because each build is made to your order, custom items are not returnable for change of mind, but we will fix or replace items that arrive faulty or do not match the confirmed order.</p>
 
   <h2>5. Delivery</h2>
   <p>Delivery times and shipping costs will be given in our confirmation email. Risk passes to you when the item is delivered to the address you gave us.</p>
@@ -140,7 +140,7 @@ const termsView = () => `
   <p>If your item is faulty or damaged, contact us within 30 days of delivery with a description and photos. We will repair, replace or refund it at our choice. This does not affect your rights under consumer law where you live.</p>
 
   <h2>7. Hobby product notice</h2>
-  <p>Bodge products are hobby hardware. Build them with care, follow the included instructions, and do not use them in situations where failure could cause injury, such as medical or safety-critical systems. A bike computer is an information display only and is not a safety device; do not rely on it for navigation in place of your own judgement.</p>
+  <p>Bodge products are hobby hardware. Build them with care, follow the included instructions, and do not use them in situations where failure could cause injury, such as medical or safety-critical systems.</p>
 
   <h2>8. Liability</h2>
   <p>To the maximum extent permitted by law, our liability for any claim is limited to the amount you paid for the item concerned. We are not liable for indirect or consequential losses.</p>
@@ -149,13 +149,13 @@ const termsView = () => `
   <p>We may update these terms. The version on this page applies to orders placed after the date at the top.</p>
 
   <h2>10. Governing law</h2>
-  <p>These terms are governed by the laws of [JURISDICTION].</p>
+  <p>These terms are governed by the laws of the state in the United States where Bodge is based.</p>
 </main>
-<footer>© <span id="yr"></span> Bodge · <a href="#terms">Terms</a></footer>`;
+<footer><span>© <span id="yr"></span> Bodge</span><a href="#shop">Shop</a></footer>`;
 
 const views = { home: homeView, builder: builderView, terms: termsView };
 const titles = { home: "Bodge", builder: "Bodge Builder", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=2", "app.js?v=noaccsvc"], builder: ["builder.js?v=three"], terms: [] };
+const pageScripts = { home: ["account.js?v=2", "app.js?v=refresh"], builder: ["builder.js?v=three"], terms: [] };
 
 document.title = titles[current];
 const root = document.createElement("div");
