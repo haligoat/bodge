@@ -14,7 +14,7 @@ function buildInfo(b) {
   return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${pr.keycaps === "none" ? ", no keycaps" : ", " + cfg.build.keycapLabels[pr.keycaps]}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
 }
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
-const minBuild = (n = 1) => window.bodgePrice(Array(n).fill({ t: "k", x: 0, y: 0, w: 1, h: 1 }), "printed", cfg.build.switches[0].id).total;
+const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", cfg.build.switches[0].id).total;
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
   const [id, u] = key.split(":");
@@ -109,7 +109,7 @@ const openCart = () => { $("cart").classList.add("open"); $("backdrop").classLis
 const closeCart = () => { $("cart").classList.remove("open"); $("backdrop").classList.remove("show"); };
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
-// Who can order: someone with an account who has shared their link. Rewards (15% per friend who joins)
+// Who can order: someone with an account who has shared their link. Reward (10% off one order, once, after a friend joins)
 // are worked out on the shop's Mac and taken off in the email with the total.
 const account = window.BodgeAccount, r2 = n => Math.round(n * 100) / 100;
 const canOrder = () => account.state.status === "in" && account.state.shared;
@@ -119,13 +119,13 @@ function renderAccount(s) {
   $("accountBtn").textContent = s.status === "in" ? "Account" : "Create account"; $("accountBtn").hidden = s.status === "off";
   el.innerHTML = {
     off: `<p>Ordering isn't switched on yet. Check back soon.</p>`,
-    out: `<h3>Create an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 15% off your next order.</p>
+    out: `<h3>Create an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 10% off one order.</p>
       <form id="signupForm" class="signup"><input name="name" placeholder="Name" required maxlength="80"><input name="email" type="email" placeholder="Email" required maxlength="120">
       <details><summary>Already have an account?</summary><input name="code" placeholder="Your 8-letter code (end of your link)" maxlength="8" autocapitalize="characters"></details>
       <button class="btn" type="submit">Create account</button></form>`,
     in: `<p>Hi ${esc(s.user?.name)}. <button class="linkish" data-acc="out">Sign out</button></p>` + (s.shared
-      ? `<p>Get 15% off your next order for each friend who makes an account with your link. We take it off when we email your total.</p><button class="btn alt" data-acc="share">Share your link</button>`
-      : `<h3>One step left</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 15% off your next order.</p><button class="btn" data-acc="share">Share your link</button>`),
+      ? `<p>When a friend makes an account with your link, you get 10% off one order. We take it off when we email your total.</p><button class="btn alt" data-acc="share">Share your link</button>`
+      : `<h3>One step left</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 10% off one order.</p><button class="btn" data-acc="share">Share your link</button>`),
   }[s.status] + `<p id="accMsg" class="msg" role="status"></p>`;
   renderCart();
 }

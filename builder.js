@@ -83,7 +83,7 @@ function render() {
   });
   const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
   $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} base + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : (pr.caps ? ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}` : " + free 3D printed keycaps"));
+  $("breakdown").textContent = `${money(pr.base)} PCB, controller and shipping + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : (pr.caps ? ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}` : " + free 3D printed keycaps"));
   syncKeySw();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }

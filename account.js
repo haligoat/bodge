@@ -1,6 +1,6 @@
 // Accounts and share links, with no account service: the account lives in this browser, and the signup is
 // emailed to the shop through Formspree. The shop's Mac (BODGE_BUSINESS/order-link) keeps the real list of
-// accounts and works out the 15% rewards when it imports orders.
+// accounts and works out the 10% reward when it imports orders.
 (() => {
   const cfg = window.BODGE || {}, listeners = new Set(), KEY = "bodgeAccount";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
