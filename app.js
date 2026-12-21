@@ -10,11 +10,18 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 // Cart keys are "id" or "id:units" for custom products.
 const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
 function buildInfo(b) {
-  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch);
-  return { name: `Custom board (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${pr.keycaps === "none" ? ", no keycaps" : ", " + cfg.build.keycapLabels[pr.keycaps]}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles);
+  return { name: `${b.tiles ? (b.name || "Tile board") : "Custom board"} (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${pr.keycaps === "none" ? ", no keycaps" : ", " + cfg.build.keycapLabels[pr.keycaps]}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
 }
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
 const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", window.bodgeCheapest().id).total;
+// Cheapest tile build: a keyboard size (combo id) or, for macropads, the cheapest single block.
+function tileMin(p) {
+  const T = window.BODGE_TILES, sw = window.bodgeCheapest().id;
+  const price = parts => window.bodgePrice(parts.flatMap(q => T.tiles.find(t => t.id === q.tile).keys.map(k => ({ t: "k", x: q.at[0] + k.x, y: q.at[1] + k.y, w: k.w, h: k.h }))), "printed", sw, parts.map(q => q.tile)).total;
+  if (p.builder === "keyboard") return price(T.combos.find(c => c.id === p.tiles).parts);
+  return Math.min(...T.macro.tiles.map(id => price([{ tile: id, at: [0, 0] }])));
+}
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
   const [id, u] = key.split(":");
@@ -59,7 +66,7 @@ function renderProducts() {
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
         ${p.options ? p.options.map((o, i) => `<label class="units">${esc(o.name)}
           <select data-opt="${esc(p.id)}" data-i="${i}">${o.choices.map((c, j) => `<option value="${j}"${c.default ? " selected" : ""}>${esc(c.label)}${c.add ? ` (+${fmt(c.add)})` : ""}</option>`).join("")}</select></label>`).join("") : ""}
-        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.builder ? minBuild(p.minKeys) : p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
+        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.builder ? (p.tiles ? tileMin(p) : minBuild(p.minKeys)) : p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
         ${p.builder ? `<a class="btn" href="#builder-${esc(p.builder)}" style="text-align:center">Design yours</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? (p.soon ? "Coming soon" : "Sold out") : "Add to cart"}</button>`}
       </div>
     </div>`).join("");

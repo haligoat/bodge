@@ -1,7 +1,7 @@
 // Bodge: the whole site is built here in JavaScript. index.html is only a shell.
-// Routes: #builder-macropad, #builder-keyboard, #terms, and everything else is the home page (#shop, #about, #cart work there).
+// Routes: #builder-keyboard and #builder-macropad (tile picker), #builder-custom (free layout), #terms, and everything else is the home page (#shop, #about, #cart work there).
 
-const route = () => { const h = location.hash.slice(1); if (h.startsWith("builder")) return "builder"; return h === "terms" ? h : "home"; };
+const route = () => { const h = location.hash.slice(1); if (h === "builder-custom") return "builder"; if (h.startsWith("builder")) return "tiles"; return h === "terms" ? h : "home"; };
 const current = route();
 
 const homeView = () => `
@@ -60,8 +60,7 @@ const homeView = () => `
 </aside>
 <div id="backdrop" class="backdrop"></div>`;
 
-const builderView = () => `
-<style>
+const builderStyle = `<style>
 .builder{max-width:1300px;margin:auto;padding:24px}
 .builder h1{margin:0 0 4px;font-weight:300}
 .sub{color:var(--muted);margin:0 0 20px}
@@ -85,15 +84,23 @@ const builderView = () => `
 .summary .big{font-size:1.6rem;font-weight:500}
 .hint{color:var(--muted);font-size:.85rem;margin-top:10px}
 select{font:inherit;padding:6px}
-</style>
+.chip.on{background:var(--fg);color:var(--bg)}
+.chip:disabled{opacity:.5;cursor:default}
+.tile{position:absolute;border-radius:6px;opacity:.45;outline:1px dashed rgba(128,128,128,.6);outline-offset:-1px}
+.tile.t0{background:#2f8f57}.tile.t1{background:#3a6fd8}.tile.t2{background:#d8893a}.tile.t3{background:#9b4fd0}
+#tiles{color:var(--muted);font-size:.85rem;margin-top:6px}
+</style>`;
+
+const builderView = () => `
+${builderStyle}
 <header class="top">
   <a class="logo" href="#">Bodge<span>.</span></a>
   <nav><a href="#shop">Shop</a><a class="cart-btn" href="#cart">Cart</a></nav>
 </header>
 
 <main class="builder">
-  <h1>Build your ${location.hash.includes("keyboard") ? "keyboard" : "macropad"}</h1>
-  <p class="sub">Drag keys and knobs onto the board, or start from a preset. Every key is counted in the price.</p>
+  <h1>Build anything</h1>
+  <p class="sub">A board made just for your layout. Drag keys and knobs anywhere, or start from a preset. One-off boards cost more than the standard sizes.</p>
 
   <div class="row" id="presets"><span class="label">Presets:</span></div>
   <div class="palette" id="palette"></div>
@@ -153,9 +160,32 @@ const termsView = () => `
 </main>
 <footer><span>© <span id="yr"></span> Bodge</span><a href="#shop">Shop</a></footer>`;
 
-const views = { home: homeView, builder: builderView, terms: termsView };
-const titles = { home: "Bodge", builder: "Bodge Builder", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=3", "app.js?v=groups"], builder: ["builder.js?v=groups"], terms: [] };
+const tilesView = () => `
+${builderStyle}
+<header class="top">
+  <a class="logo" href="#">Bodge<span>.</span></a>
+  <nav><a href="#shop">Shop</a><a class="cart-btn" href="#cart">Cart</a></nav>
+</header>
+<main class="builder">
+  <h1>Build your ${location.hash.includes("keyboard") ? "keyboard" : "macropad"}</h1>
+  <p class="sub">${location.hash.includes("keyboard") ? "Pick a size. Every size is made from the same stocked boards, which keeps the price low." : "Add up to three blocks. Each block is a stocked board, so any mix you pick can be built."}
+  Want a shape that isn't here? <a href="#builder-custom">Build anything</a>.</p>
+  <div class="row" id="${location.hash.includes("keyboard") ? "sizes" : "macro"}"><span class="label">${location.hash.includes("keyboard") ? "Size:" : "Blocks:"}</span></div>
+  <div class="wrap"><div id="canvas"></div></div>
+  <p id="tiles"></p>
+  <p class="hint">Click a key to give it its own switch. Keys with a different switch get a coloured underline.</p>
+  <div class="row" style="margin-top:10px"><label style="font-weight:700">Switch for selected key <select id="keysw" disabled></select></label></div>
+  <div class="summary">
+    <div style="display:flex;flex-direction:column;gap:8px"><label style="font-weight:700">Switches <select id="sw" style="max-width:100%"></select></label>
+    <label style="font-weight:700">Keycaps <select id="caps"></select></label></div>
+    <div><div class="big" id="price">$0.00</div><div id="breakdown"></div></div>
+    <button class="btn" id="add">Add to cart</button>
+  </div>
+</main>`;
+
+const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
+const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: "Bodge Builder", terms: "Terms of Service · Bodge" };
+const pageScripts = { home: ["account.js?v=3", "app.js?v=tiles"], builder: ["builder.js?v=tiles"], tiles: ["tilebuilder.js?v=1"], terms: [] };
 
 document.title = titles[current];
 const root = document.createElement("div");

@@ -1,22 +1,32 @@
 [
   {
-    "id": "macropad",
-    "name": "Custom Macropad",
-    "description": "Anywhere from one key to a full control deck. Choose the layout, switches, knobs and keycaps.",
-    "price": 12,
-    "builder": "macropad",
-    "minKeys": 1,
+    "id": "keyboard",
+    "name": "Keyboard",
+    "description": "60%, 60% with arrows, TKL or full size. Every size is made from the same stocked boards, so it costs about half a one-off.",
+    "price": 30,
+    "builder": "keyboard",
+    "tiles": "60",
     "inStock": true,
-    "tag": "From 1 key"
+    "tag": "From 61 keys"
   },
   {
-    "id": "keyboard",
-    "name": "Custom Keyboard",
-    "description": "Start from a 40%, 60%, 80% or full-size layout, then move, add or remove any key.",
-    "price": 12,
-    "builder": "keyboard",
-    "minKeys": 47,
+    "id": "macropad",
+    "name": "Macropad",
+    "description": "Snap together up to three blocks: a 3x3 pad, arrows, a numpad, a nav cluster or a function strip.",
+    "price": 10,
+    "builder": "macropad",
+    "tiles": "K",
     "inStock": true,
-    "tag": "From 47 keys"
+    "tag": "From 4 keys"
+  },
+  {
+    "id": "custom",
+    "name": "Build anything",
+    "description": "Any shape you like, from one key up. Gets its own board, so it costs more than the standard sizes.",
+    "price": 12,
+    "builder": "custom",
+    "minKeys": 1,
+    "inStock": true,
+    "tag": "Any layout"
   }
 ]
