@@ -113,7 +113,7 @@ const panel = `<aside class="panel">
   <h2>Switches</h2><select id="sw" hidden></select><div id="swPick"></div>
   <label class="field" id="oneKey"><span id="oneKeyName">Click a key to change just that switch</span><select id="keysw" disabled></select></label>
   <label class="field"><span>Keycaps</span><select id="caps"></select></label>
-  <div class="buy"><strong id="price">$0.00</strong><button class="btn big" id="add">Add to cart</button><p class="note" id="shipNote"></p><p class="note" id="breakdown"></p><p class="note good" id="match"></p><p class="note" id="swmix"></p></div>
+  <div class="buy"><div><span id="kind"></span><strong id="price">$0.00</strong></div><button class="btn big" id="add">Add to cart</button><p class="note" id="shipNote"></p><p class="note" id="breakdown"></p><p class="note good" id="match"></p><p class="note" id="swmix"></p></div>
 </aside>`;
 
 const tilesView = () => `${header()}
@@ -130,6 +130,7 @@ const builderView = () => `${header()}
   <h1>Build anything</h1>
   <div class="row" id="presets"><span>Start from</span></div>
   <div class="palette" id="palette"></div>
+  <p class="live" aria-hidden="true"><span id="liveKind"></span><b id="livePrice"></b></p>
   <div class="wrap"><div id="canvas"></div></div>
   <div class="row"><button class="chip" id="rotate">Rotate key</button><button class="chip" id="del">Delete</button><button class="chip" id="clear">Clear all</button></div>
   <p class="note">Drag parts onto the board and move them anywhere. Drag one off, or press Delete, to remove it. Parts snap to a quarter key and turn red if they overlap.</p>
@@ -283,7 +284,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=11", "app.js?v=tax1"], builder: ["account.js?v=11", "builder.js?v=ship1"], tiles: ["account.js?v=11", "tilebuilder.js?v=ship1"], terms: ["account.js?v=11"] };
+const pageScripts = { home: ["account.js?v=11", "app.js?v=tax1"], builder: ["account.js?v=11", "builder.js?v=cus1"], tiles: ["account.js?v=11", "tilebuilder.js?v=ship1"], terms: ["account.js?v=11"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];
