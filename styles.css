@@ -229,3 +229,5 @@ form{display:grid;gap:14px}label{font-weight:700}label>input,label>textarea{marg
 }
 @media (max-width:560px){body{font-size:15px}.canvas{padding-inline:18px;margin-inline:-18px;width:calc(100% + 36px);place-items:center start}.padrow{gap:28px 22px}.padrow .board{--u:27px}#sizes{width:100%}#sizes button{flex:1;padding-inline:2px}.seg small{font-size:11px}.tools{gap:8px;font-size:14px}.cart{padding-inline:18px}.dotmark{height:22px}.buy .btn{padding-inline:18px}#bars i{width:11px;height:11px}.board{--gap:calc(var(--u)*.05)}}
 @media (prefers-reduced-motion:reduce){.inside{height:auto}.pin{position:static;height:auto;min-height:100vh;padding-block:60px}.say li{grid-area:auto;margin-bottom:14px}.scene{min-height:60vh}html{scroll-behavior:auto}*,::before,::after{animation:none!important;transition:none!important}}
+
+.panel .field .textbtn{min-height:36px;padding:4px 0}.panel .field .note{margin-top:6px}.it.says{font-weight:700}

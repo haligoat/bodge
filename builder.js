@@ -1,9 +1,10 @@
-const { P, money, count, switchPicker, keySwitches, swColor, addBuild } = window.BodgeBoard;
+const { P, money, count, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild } = window.BodgeBoard;
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
 let items = [];   // {t:"k"|"e", x, y, w, h}  (units of 1 key)
 let sel = -1;
+const showText = keyText({ get: () => items[sel] || null, set: t => { if (t) items[sel].txt = t; else delete items[sel].txt; render(); }, next: () => { sel = nextKey(items, sel); render(); } });
 
 // ---------- presets ----------
 const ones = n => Array(n).fill(1);
@@ -76,6 +77,7 @@ function render() {
     const pad = 2;
     Object.assign(el.style, { left: it.x * U + pad + "px", top: it.y * U + pad + "px", width: it.w * U - pad * 2 + "px", height: it.h * U - pad * 2 + "px" });
     if (it.t === "k" && (it.w !== 1 || it.h !== 1)) el.textContent = it.h > 1 ? it.h + "u" : it.w + "u";
+    if (it.t === "k" && it.txt) { el.textContent = it.txt; el.classList.add("says"); el.style.fontSize = Math.max(7, Math.min(16, (it.w * U - 10) / ([...it.txt].length * .6))) + "px"; }
     if (it.t === "k" && it.sw && it.sw !== $("sw").value) { el.style.borderBottom = "6px solid " + swColor(it.sw); el.title = window.bodgeSwitch(it.sw).name; }
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
@@ -83,7 +85,7 @@ function render() {
   const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
   count($("price"), pr.total);
   $("breakdown").textContent = `${money(pr.base)} circuit board and controller, ${money(pr.switches)} for ${k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
-  syncKeySw();
+  syncKeySw(); showText();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
   $("swmix").innerHTML = pr.mixed ? Object.entries(counts).map(([id, n]) => `<span style="border-bottom:4px solid ${swColor(id)};margin-right:10px">${n} × ${window.bodgeSwitch(id).name}</span>`).join("") : "";
@@ -139,7 +141,7 @@ $("clear").onclick = () => { items = []; sel = -1; render(); };
 canvas.addEventListener("pointerdown", e => { if (e.target === canvas) { sel = -1; render(); } });
 
 // ---------- add to cart ----------
-$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) });
+$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw, txt }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt?.trim() ? { txt: txt.trim() } : {}) })) });
 
 for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v[0].toUpperCase() + v.slice(1), k));
 $("caps").value = "printed";

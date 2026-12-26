@@ -11,8 +11,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
 function buildInfo(b) {
   const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles);
-  const knobs = pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : "";
-  return { name: `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} keys${knobs}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}`, price: pr.total };
+  const own = b.layout.filter(i => i.txt != null).length, knobs = pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : "";
+  return { name: `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} keys${knobs}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}${pr.keycaps !== "none" && own ? `, ${own} custom label${own > 1 ? "s" : ""}` : ""}`, price: pr.total };
 }
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
 const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", window.bodgeCheapest().id).total;
@@ -254,7 +254,7 @@ $("orderForm").addEventListener("submit", async e => {
   const total = r2(Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0));
   const layouts = Object.keys(cart).filter(k => k.startsWith("build:")).map(k => {
     const b = builds()[k.slice(6)];
-    return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u, " + window.bodgeSwitch(i.sw || b.switch).name} @ (${i.x}, ${i.y})`).join("\n");
+    return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u, " + window.bodgeSwitch(i.sw || b.switch).name}${i.txt != null ? `, says "${i.txt}"${i.was ? ` instead of ${i.was}` : ""}` : ""} @ (${i.x}, ${i.y})`).join("\n");
   });
   if (layouts.length) f.append("layouts", layouts.join("\n\n"));
   const btn = e.target.querySelector("[type=submit]"); btn.disabled = true; msg.textContent = "Sending…";

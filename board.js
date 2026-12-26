@@ -46,10 +46,12 @@ window.BodgeBoard = (() => {
       let b = was.get(id);
       if (!b) { b = document.createElement(pick ? "button" : "span"); if (pick) b.type = "button"; b.innerHTML = `<em>${legend(k)}</em>`; b._new = true; }
       if (b === at) at = at.nextElementSibling; else plate.insertBefore(b, at);
-      const word = k.label.length > 1 && !ARROWS[k.label], hit = i === sel && !b.classList.contains("sel");
+      const own = k.txt != null && k.t === "k", said = own ? [...k.txt].length : 0, em = b.firstElementChild, face = own ? esc(k.txt) : legend(k);   // txt: what the customer wants on this key
+      if (b._face !== face) { em.innerHTML = face; b._face = face; } em.style.fontSize = own && said ? `calc(var(--u)*${Math.min(said > 1 ? .22 : .3, k.w * .84 / (said * .6)).toFixed(3)})` : "";
+      const word = own ? said > 1 : k.label.length > 1 && !ARROWS[k.label], hit = i === sel && !b.classList.contains("sel");
       b.className = `${k.t === "e" ? "knob" : "key " + tone(k, L)}${i === sel ? " sel" : ""}${hit ? " hit" : ""}${word ? " word" : ""}${b._new || b.classList.contains("new") ? " new" : ""}`; b._new = false;
       b.dataset.i = i; b.style.cssText = place(k) + `;--d:${(k.x + k.y * .8).toFixed(1)}` + (mark?.(k, i) ? `;--mark:${mark(k, i)}` : "");
-      if (pick) b.setAttribute("aria-label", k.t === "e" ? "Knob" : k.label + " key");
+      if (pick) b.setAttribute("aria-label", k.t === "e" ? "Knob" : own ? `${k.label} key, says ${k.txt || "nothing"}` : k.label + " key");
       now.set(id, b);
     });
     for (const [id, b] of was) if (!now.has(id)) b.remove();
@@ -85,6 +87,21 @@ window.BodgeBoard = (() => {
     };
     show();
   }
+  /** The key after this one, reading left to right, row by row. */
+  const nextKey = (L, i) => { const order = L.map((k, n) => n).filter(n => L[n].t === "k").sort((a, b) => L[a].y - L[b].y || L[a].x - L[b].x); return order[(order.indexOf(i) + 1) % order.length]; };
+  /** The box that sets what one key says. get(): the picked key or null. set(text or null for "as it was"). next(): pick the following key. */
+  function keyText({ get, set, next }) {
+    const box = document.getElementById("keytxt"), name = document.getElementById("keytxtName"), back = document.getElementById("keytxtBack"), caps = document.getElementById("caps");
+    const plain = k => !k.label || k.label === "Space" ? "" : k.label;
+    box.oninput = () => { const k = get(); if (k) set(box.value === plain(k) ? null : box.value); };
+    box.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); next(); box.select(); } };
+    back.onclick = () => { set(null); box.focus(); };
+    return () => {
+      const k = get(), can = k && k.t === "k" && caps.value !== "none", v = can ? k.txt ?? plain(k) : "";
+      box.disabled = !can; box.maxLength = can && k.w >= 2 ? 16 : 8; if (box.value !== v) box.value = v; back.hidden = !can || k.txt == null;
+      box.placeholder = can ? "Blank" : ""; name.textContent = caps.value === "none" ? "No keycaps, so nothing to print" : !k ? "Click a key, then type what it says" : k.t === "e" ? "Knobs don’t have a label" : `This key says${k.label ? ` (was ${k.label})` : ""}`;
+    };
+  }
   /** Fills the "this key only" list. */
   function keySwitches(select) { select.add(new Option("Same as the rest", "")); for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name, s.id))); if (og.children.length) select.append(og); } }
   const swColor = id => `hsl(${(P.switches.findIndex(s => s.id === id) * 47 + 200) % 360} 70% 45%)`;
@@ -97,5 +114,5 @@ window.BodgeBoard = (() => {
     catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
     window.BodgeMotion.wipe(true).then(() => { location.href = "index.html#cart"; });
   }
-  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, keySwitches, swColor, addBuild };
+  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild };
 })();

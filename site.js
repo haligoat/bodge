@@ -96,6 +96,8 @@ ${footer()}
 <div id="backdrop" class="backdrop"></div>`;
 
 const panel = `<aside class="panel">
+  <h2>What’s on the keys</h2>
+  <div class="field"><label for="keytxt" id="keytxtName">Click a key, then type what it says</label><input id="keytxt" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" disabled><button id="keytxtBack" class="textbtn" type="button" hidden>Put it back</button><p class="note">Letters, words or symbols, free. Enter goes to the next key. Leave it empty for a blank key.</p></div>
   <h2>Switches</h2><select id="sw" hidden></select><div id="swPick"></div>
   <label class="field" id="oneKey"><span id="oneKeyName">Click a key to change just that switch</span><select id="keysw" disabled></select></label>
   <label class="field"><span>Keycaps</span><select id="caps"></select></label>
@@ -163,7 +165,7 @@ ${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=6", "app.js?v=code1"], builder: ["account.js?v=6", "builder.js?v=dots2"], tiles: ["account.js?v=6", "tilebuilder.js?v=dots2"], terms: ["account.js?v=6"] };
+const pageScripts = { home: ["account.js?v=6", "app.js?v=txt1"], builder: ["account.js?v=6", "builder.js?v=txt1"], tiles: ["account.js?v=6", "tilebuilder.js?v=txt1"], terms: ["account.js?v=6"] };
 
 document.title = titles[current];
 const root = document.createElement("div");

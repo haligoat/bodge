@@ -1,14 +1,15 @@
 // Tile picker: keyboards and macropads built only from the stocked tiles in tiles.js, so every build can be made.
 // #builder-keyboard-<size>: each size is a fixed set of tiles. #builder-macropad-<K-E-A>: 1 to 3 small tiles.
-const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, keySwitches, swColor, addBuild } = window.BodgeBoard;
+const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild } = window.BodgeBoard;
 const $ = id => document.getElementById(id), isKeyboard = location.hash.includes("keyboard");
 const NAMES = { K: "3×3", E: "Knob", A: "Arrows", G: "Numpad", N: "Nav cluster", F: "Function strip" };
 const asked = location.hash.split("-").slice(2);
 let combo = T.combos.some(c => c.id === asked[0]) ? asked[0] : "60";
 let macro = !isKeyboard && asked.length && asked.length <= T.macro.max && asked.every(i => T.macro.tiles.includes(i)) ? asked : ["K"];
-let keySw = {}, sel = -1;
+let keySw = {}, keyTxt = {}, sel = -1;
 const parts = () => (isKeyboard ? comboParts(combo) : macroParts(macro));
-const layout = () => layoutOf(parts()).map((k, i) => (keySw[i] && k.t === "k" ? { ...k, sw: keySw[i] } : k));
+const layout = () => layoutOf(parts()).map((k, i) => (k.t !== "k" ? k : { ...k, ...(keySw[i] ? { sw: keySw[i] } : {}), ...(keyTxt[i] != null ? { txt: keyTxt[i] } : {}) }));
+const showText = keyText({ get: () => layout()[sel] || null, set: t => { if (t === null) delete keyTxt[sel]; else keyTxt[sel] = t; render(); }, next: () => { sel = nextKey(layout(), sel); render(); } });
 
 function render() {
   const L = layout(), ps = parts(), main = $("sw").value;
@@ -18,6 +19,7 @@ function render() {
   count($("price"), pr.total);
   $("breakdown").textContent = `${money(pr.base)} boards and controller, ${money(pr.switches)} for ${pr.k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${pr.e ? `, ${money(pr.knobs)} for the knob${pr.e > 1 ? "s" : ""}` : ""}.`;
   $("tiles").textContent = `${L.length} ${pr.e ? "keys and knobs" : "keys"}, made from ${ps.length} stocked board${ps.length > 1 ? "s" : ""} and a controller.`;
+  showText();
   const k = L[sel], can = k && k.t === "k";
   $("keysw").disabled = !can; $("keysw").value = can ? k.sw || "" : "";
   $("oneKeyName").textContent = can ? `Switch for ${k.label}` : k ? "Knobs don’t use a switch" : "Click a key to change just that switch";
@@ -25,7 +27,7 @@ function render() {
   else $("macro").innerHTML = macro.map((id, i) => `<button type="button" class="chip on" data-rm="${i}" ${macro.length === 1 ? "disabled" : ""} aria-label="Remove ${NAMES[id]}">${NAMES[id]}${macro.length === 1 ? "" : " ×"}</button>`).join("")
     + (macro.length < T.macro.max ? T.macro.tiles.map(id => `<button type="button" class="chip" data-put="${id}">+ ${NAMES[id]}</button>`).join("") : `<span class="note">That’s the most: three blocks.</span>`);
 }
-const fresh = () => { keySw = {}; sel = -1; history.replaceState(null, "", isKeyboard ? "#builder-keyboard-" + combo : "#builder-macropad-" + macro.join("-")); render(); };
+const fresh = () => { keySw = {}; keyTxt = {}; sel = -1; history.replaceState(null, "", isKeyboard ? "#builder-keyboard-" + combo : "#builder-macropad-" + macro.join("-")); render(); };
 if (isKeyboard) $("sizes").onclick = e => { const b = e.target.closest("[data-c]"); if (b) { combo = b.dataset.c; fresh(); $("sizes").querySelector(`[data-c="${combo}"]`).focus(); } };
 else $("macro").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.put) { macro = [...macro, b.dataset.put]; } else macro = macro.filter((_, i) => i !== +b.dataset.rm); fresh(); };
 
@@ -40,6 +42,6 @@ $("xray").onchange = () => { $("canvas").classList.add("lift"); render(); setTim
 $("add").onclick = () => addBuild({
   keycaps: $("caps").value, switch: $("sw").value, tiles: parts().map(p => p.tile),
   name: isKeyboard ? T.combos.find(c => c.id === combo).name + " keyboard" : "Macropad",
-  layout: layout().map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })),
+  layout: layout().map(({ t, x, y, w, h, sw, txt, label }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt != null ? { txt: txt.trim(), was: label } : {}) })),
 });
 render();
