@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = n => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n), day = t => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const ago = t => { const d = Math.floor((Date.now() - t) / 864e5); return d < 1 ? "today" : d === 1 ? "yesterday" : d < 60 ? d + " days ago" : day(t); };
-const WORDS = { new: "New", emailed: "Total emailed", paid: "Paid", building: "Building", shipped: "Shipped", done: "Done", cancelled: "Cancelled" };
+const WORDS = { new: "New", emailed: "Total emailed", building: "Building", shipped: "Shipped", done: "Done", paid: "Paid", cancelled: "Cancelled" };
 let D = null, tab = "orders", find = "", quiet;
 async function api(path, body) {
   const r = await fetch("/api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }), d = await r.json().catch(() => ({ error: "no-server" }));
@@ -49,7 +49,7 @@ function codeRow(c) {
 }
 /** One kind of switch: bought already, or bought by the pack for each order that wants it. */
 function switchRow(s) {
-  const mine = D.have.includes(s.id), need = D.orders.filter(o => !["shipped", "done", "cancelled"].includes(o.status)).reduce((a, o) => a + o.items.reduce((c, i) => c + (i?.build ? i.qty * i.build.layout.filter(k => k.t === "k" && bodgeSwitch(k.sw || i.build.switch) === s).length : 0), 0), 0);
+  const mine = D.have.includes(s.id), need = D.orders.filter(o => !["shipped", "done", "paid", "cancelled"].includes(o.status)).reduce((a, o) => a + o.items.reduce((c, i) => c + (i?.build ? i.qty * i.build.layout.filter(k => k.t === "k" && bodgeSwitch(k.sw || i.build.switch) === s).length : 0), 0), 0);
   return `<article class="row"><div><h2>${esc(s.name)}${mine ? ` <span class="tag">Bought</span>` : ""}</h2><p><small>${esc(s.store || "Micro Center")}, ${money(s.packPrice)} for ${s.pack}</small></p></div>
     <div><p>${bodgeByPack(s, D.have) ? `Customers pay ${money(bodgePack(s))} for each whole pack` : `Customers pay ${money(bodgeEach(s))} per switch`}</p>${need ? `<p><small>Orders not shipped yet need ${need}</small></p>` : ""}</div>
     <div class="do"><button class="btn${mine ? " line-btn" : ""}" data-have="${esc(s.id)}" data-to="${mine ? "" : 1}">${mine ? "Ran out" : "Mark as bought"}</button></div></article>`;
@@ -63,7 +63,7 @@ function list() {
   $("list").innerHTML = rows.join("") || `<p class="empty">${find ? "Nothing matches that." : { orders: "No orders yet.", users: "No users yet.", codes: "No codes yet. Make your first one above.", switches: "No switches.", removed: "Nobody has been removed in the last 30 days." }[tab]}</p>`;
 }
 function draw() {
-  const live = D.orders.filter(o => !["done", "cancelled"].includes(o.status)), people = D.users.filter(u => !u.admin && u.bot < 2), week = people.filter(u => Date.now() - u.created < 7 * 864e5);
+  const live = D.orders.filter(o => !["paid", "cancelled"].includes(o.status)), people = D.users.filter(u => !u.admin && u.bot < 2), week = people.filter(u => Date.now() - u.created < 7 * 864e5);
   $("root").innerHTML = `<div class="bar"><h1>Users and orders</h1><button class="btn line-btn small" id="copy">Copy for BODGE CAD</button><button class="btn line-btn small" id="backup">Download a backup</button><button class="btn line-btn small" id="mac">Back up to my Mac daily</button><a href="/">Back to the shop</a></div>
     <dl class="sums"><div><dt>Users</dt><dd>${people.length}</dd></div><div><dt>New this week</dt><dd>${week.length}</dd></div><div><dt>Open orders</dt><dd>${live.length}</dd></div><div><dt>Billed or to bill</dt><dd>${money(D.orders.filter(o => o.status !== "cancelled").reduce((s, o) => s + bill(o), 0))}</dd></div>${D.orders.some(taxOf) ? `<div><dt>Sales tax in that</dt><dd>${money(D.orders.filter(o => o.status !== "cancelled").reduce((s, o) => s + taxDue(o), 0))}</dd></div>` : ""}</dl>
     <p class="note">${D.backup ? D.backup.used ? `Your Mac last backed this up ${ago(D.backup.used)}.` : "Daily backup: waiting for the first one from your Mac." : "Daily backup to your Mac isn’t set up yet."}</p><div class="find"><div class="seg" role="group" aria-label="Show">${[["orders", "Orders"], ["users", "Users"], ["codes", "Codes"], ["switches", "Switches"], ["removed", "Removed"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</div><input id="find" type="search" placeholder="Find a name, email or order" aria-label="Find" value="${esc(find)}"></div><div id="above"></div><div id="list"></div><p id="said" role="status"></p>`;

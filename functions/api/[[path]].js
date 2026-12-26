@@ -10,7 +10,7 @@ import "../../shipping.js";
 // Google sign-in: paste the client ID here (it is public, it ends in .apps.googleusercontent.com). Empty: the Google button stays hidden.
 const GOOGLE = "";
 const DAY = 864e5, YEAR = 365 * DAY, COOKIE = "__Host-bodge";
-const STATUS = ["new", "emailed", "paid", "building", "shipped", "done", "cancelled"];
+const STATUS = ["new", "emailed", "building", "shipped", "done", "paid", "cancelled"];   // the order they show in on /admin: customers pay last
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, inbox TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, ref TEXT, shared INTEGER NOT NULL DEFAULT 0, admin INTEGER NOT NULL DEFAULT 0, bot INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '', net TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, seen INTEGER NOT NULL)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON users (admin) WHERE admin = 1`,
