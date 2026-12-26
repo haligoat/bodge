@@ -1,6 +1,6 @@
 # Bodge
 
-Cheap hardware, built by hand. Hosted on Cloudflare Pages, with no build step.
+Low-cost hardware, built by hand. Hosted on Cloudflare Pages, with no build step.
 
 - `site.js` writes the pages, `styles.css` styles them, `app.js` runs the home page and cart.
 - `dots.js` is the dot-grid lettering: the logo, the big sign that spells what you type, and the price.

@@ -47,7 +47,9 @@ window.BODGE = {
     // It goes by the weight of the 5 boards (JLC quote, Dec 20 2026): 60x60 0.18 kg $3.12 (sale price), 180x96 0.42 kg $13.44,
     // 439x115 1.00 kg $25.77. Weight is about 0.117 kg + 0.00175 kg per cm2; cost about $4.50 + $21.30 per kg. Import fees may be extra.
     shipSmall: 3.12, shipBase: 4.5, shipPerKg: 21.3, kgBase: 0.117, kgPerCm2: 0.00175,
-    controller: 3.99,       // Raspberry Pi Pico H, Micro Center
+    // USB-C RP2040 board, same shape and pins as a Raspberry Pi Pico, pins soldered on. Amazon 3-pack: seen in search at $13.49 with a
+    // 10% coupon (Dec 25 2026), so about $15 / 3 without it. Not checked on the listing itself: confirm before buying.
+    controller: 5,
     directPins: 23,         // up to this many pins needed, every key gets its own pin and no diodes
     diode: 0.05,            // per key when a key grid is needed (estimated)
     // Tile boards (see tiles/gen_tiles.mjs): every tile is 100 mm or less, ordered 5 of each design at a time and kept in stock.

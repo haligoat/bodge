@@ -8,13 +8,13 @@ const isKb = location.hash.includes("keyboard");
 const wordmark = (label = "Bodge") => window.BodgeDots.svg("BODGE.", label);
 const header = home => `<header class="top"><a class="logo" href="#">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a></nav>
   <div class="tools"><button id="accountBtn" class="textbtn">Sign in</button>${home ? `<button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
-const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Cheap hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
+const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Low-cost hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
 
 const homeView = () => `${header(true)}
 <main>
 <section class="hero" id="keyboards">
   <canvas id="sign" aria-hidden="true"></canvas>
-  <div class="intro"><h1>Simple hardware. Cheap.</h1><p>Keyboards, macropads and custom builds, priced from what the parts cost. Go on, press some keys.</p></div>
+  <div class="intro"><h1>Simple hardware. Low cost.</h1><p>Keyboards, macropads and custom builds, priced from what the parts cost. Go on, press some keys.</p></div>
   <div class="stage"><div id="heroBoard" aria-hidden="true"></div></div>
   <div class="deal">
     <div class="seg" id="heroSizes" role="group" aria-label="Keyboard size"></div>
@@ -68,7 +68,7 @@ const homeView = () => `${header(true)}
   <details open><summary>What do I need to order?</summary><p>An account and one share. Send your link to a friend and ordering unlocks. When a friend makes an account with it, you get 10% off one order.</p></details>
   <details><summary>How do I pay?</summary><p>By email, after we confirm your order and total. This site never asks for card details.</p></details>
   <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
-  <details><summary>How does it plug in?</summary><p>With a micro-USB cable. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
+  <details><summary>How does it plug in?</summary><p>It has a USB-C port. Use a USB-A to USB-C cable: some USB-C to USB-C cables may not work. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
   <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="#terms">terms</a>.</p></details>
   </div>
 </section>
@@ -165,7 +165,7 @@ ${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=6", "app.js?v=txt1"], builder: ["account.js?v=6", "builder.js?v=txt1"], tiles: ["account.js?v=6", "tilebuilder.js?v=txt1"], terms: ["account.js?v=6"] };
+const pageScripts = { home: ["account.js?v=7", "app.js?v=txt1"], builder: ["account.js?v=7", "builder.js?v=txt1"], tiles: ["account.js?v=7", "tilebuilder.js?v=txt1"], terms: ["account.js?v=7"] };
 
 document.title = titles[current];
 const root = document.createElement("div");

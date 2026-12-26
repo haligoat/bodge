@@ -89,7 +89,7 @@
     /** Opens the phone's share sheet, or copies the link. Returns "shared", "copied" or null if they backed out. */
     async share() {
       let how = "shared";
-      if (matchMedia("(pointer: coarse)").matches && navigator.share) { try { await navigator.share({ title: "Bodge", text: "Simple hardware, cheap. Here's my link:", url: state.link }); } catch (e) { if (e.name === "AbortError") return null; throw e; } }
+      if (matchMedia("(pointer: coarse)").matches && navigator.share) { try { await navigator.share({ title: "Bodge", text: "Simple, low-cost hardware. Here's my link:", url: state.link }); } catch (e) { if (e.name === "AbortError") return null; throw e; } }
       else { await navigator.clipboard.writeText(state.link); how = "copied"; }
       if (!state.shared) use(await api("shared", {}));
       return how;
