@@ -1,14 +1,29 @@
-// Bodge: the whole site is built here in JavaScript. index.html is only a shell.
-// Routes: #builder-keyboard-<size> and #builder-macropad-<tiles> (tile picker), #builder-custom (free layout), #terms, #privacy, #returns, #contact.
-// Everything else is the home page (#keyboards, #macropads, #custom, #how, #questions, #cart work there).
-const route = () => { const h = location.hash.slice(1); if (h === "builder-custom") return "builder"; if (h.startsWith("builder")) return "tiles"; return ["terms", "privacy", "returns", "contact"].includes(h) ? h : "home"; };
-const current = route();
-const isKb = location.hash.includes("keyboard");
+// Bodge: the whole site is built here in JavaScript. The .html files are only shells with a title and description for search engines:
+// `node seo/gen_pages.mjs` (outside this repo) writes them, sitemap.xml and robots.txt from the list below. Run it after changing the list or index.html.
+// /keyboards#<size> and /macropads#<tiles> are the tile picker, /custom the free layout. The home page has #keyboards, #macropads, #custom, #how, #questions and #cart.
+/* pages */
+const PAGES = {
+  "/": { view: "home", title: "Bodge: custom keyboards and macropads, built by hand in Cupertino", about: "Low-cost custom keyboards and macropads, 3D printed and soldered by hand in Cupertino, California. Pick a size or drag your own layout and see the price as you go." },
+  "/keyboards": { view: "tiles", title: "Custom keyboards, 60% to full size · Bodge", about: "Design a custom mechanical keyboard in 60%, 65%, 75%, TKL or full size. Pick the switches, put any words on the keys and see the price right away." },
+  "/macropads": { view: "tiles", title: "Custom macropads with knobs and arrows · Bodge", about: "Snap together a custom macropad from a 3×3, a knob, arrows, a numpad, a nav cluster or a function strip. Pick the switches and see the price right away." },
+  "/custom": { view: "builder", title: "Design your own keyboard layout · Bodge", about: "Drag keys and knobs into any shape and we make a circuit board just for that layout. The price updates as you drag." },
+  "/contact": { view: "contact", title: "Contact · Bodge", about: "Ask Bodge about an order, get help with something that broke, or ask about your information. We reply by email." },
+  "/returns": { view: "returns", title: "Shipping and returns · Bodge", about: "How Bodge ships in the United States, free meet-ups near Cupertino, canceling an order, and what happens if something arrives broken." },
+  "/privacy": { view: "privacy", title: "Privacy Policy · Bodge", about: "What Bodge keeps about you, why, who else handles it, and how to have it deleted." },
+  "/terms": { view: "terms", title: "Terms of Service · Bodge", about: "The terms for buying custom hardware from Bodge and using this website." },
+};
+/* end pages */
+// Links from before 2026-12-26 were all after a #, like #builder-keyboard-65 or #terms. They still work.
+const newer = h => { const m = h.match(/^#builder-(keyboard|macropad)(?:-(.+))?$/); return m ? `/${m[1]}s${m[2] ? "#" + m[2] : ""}` : h === "#builder-custom" ? "/custom" : h.startsWith("#builder") ? "/macropads" : /^#(terms|privacy|returns|contact)$/.test(h) ? "/" + h.slice(1) : null; };
+const moveOld = () => { const to = newer(location.hash); if (!to) return false; const [path, hash] = to.split("#"); history.replaceState(null, "", path + location.search + (hash ? "#" + hash : "")); return true; };
+moveOld();
+const pathOf = p => p.replace(/(\.html|\/)$/, "") || "/", here = PAGES[pathOf(location.pathname)] ? pathOf(location.pathname) : "/";
+const current = PAGES[here].view, isKb = here === "/keyboards";
 
 const wordmark = (label = "Bodge") => window.BodgeDots.svg("BODGE.", label);
-const header = home => `<header class="top"><a class="logo" href="#">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a></nav>
-  <div class="tools"><button id="accountBtn" class="textbtn">Sign in</button>${home ? `<button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
-const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Low-cost hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#contact">Contact</a><a href="#returns">Shipping and returns</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
+const header = home => `<header class="top"><a class="logo" href="${home ? "#" : "/"}">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="/#keyboards">Keyboards</a><a href="/#macropads">Macropads</a><a href="/#custom">Build anything</a></nav>
+  <div class="tools"><button id="accountBtn" class="textbtn">Sign in</button>${home ? `<button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="/#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
+const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Low-cost hardware, built by hand.</p><nav aria-label="Footer"><a href="/keyboards">Keyboards</a><a href="/macropads">Macropads</a><a href="/custom">Build anything</a><a href="/#questions">Questions</a><a href="/contact">Contact</a><a href="/returns">Shipping and returns</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
 
 const homeView = () => `${header(true)}
 <main>
@@ -44,12 +59,12 @@ const homeView = () => `${header(true)}
 <section class="pads" id="macropads">
   <div class="head"><h2>Macropads that snap together</h2><p>Pick up to three blocks: a 3×3, a knob, arrows, a numpad, a nav cluster or a function strip. Here are a few to start from.</p></div>
   <div id="padRow" class="padrow"></div>
-  <a class="btn" href="#builder-macropad">Mix your own blocks</a>
+  <a class="btn" href="/macropads">Mix your own blocks</a>
 </section>
 
 <section class="custom" id="custom">
   <div><h2>Any shape you can drag together</h2><p>Put keys and knobs wherever you want and we make a circuit board just for that layout. One-offs cost more than the standard sizes, and you see the price as you drag.</p>
-  <a class="btn" href="#builder-custom">Open the builder</a><p class="note" id="customFrom"></p></div>
+  <a class="btn" href="/custom">Open the builder</a><p class="note" id="customFrom"></p></div>
   <div class="shuffle"><div id="customBoard" aria-hidden="true"></div><button type="button" class="btn" id="shuffle">Shuffle the keys</button></div>
 </section>
 
@@ -70,7 +85,7 @@ const homeView = () => `${header(true)}
   <details><summary>How do I pay?</summary><p>By email, after we confirm your order. This site never asks for card details.</p></details>
   <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
   <details><summary>How does it plug in?</summary><p>It has a USB-C port. Use a USB-A to USB-C cable: some USB-C to USB-C cables may not work. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
-  <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="#terms">terms</a>.</p></details>
+  <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="/terms">terms</a>.</p></details>
   </div>
 </section>
 </main>
@@ -101,7 +116,7 @@ ${footer()}
     <p id="codeMsg" class="msg" role="status"></p>
     <button class="btn big" type="submit">Send order</button>
     <p class="note">You don’t pay now. We email you to confirm everything first.</p>
-    <p class="note">By sending this you agree to our <a href="#terms" target="_blank">Terms</a> and <a href="#returns" target="_blank">Shipping and returns</a>. Under 18? Get a parent or guardian’s OK first.</p>
+    <p class="note">By sending this you agree to our <a href="/terms" target="_blank">Terms</a> and <a href="/returns" target="_blank">Shipping and returns</a>. Under 18? Get a parent or guardian’s OK first.</p>
     <p id="orderMsg" class="msg" role="status"></p>
   </form>
 </aside>
@@ -122,7 +137,7 @@ const tilesView = () => `${header()}
   ${isKb ? `<div class="seg" id="sizes" role="group" aria-label="Keyboard size"></div>` : `<div id="macro" class="blocks"></div>`}
   <div class="canvas"><div class="fit" id="canvas"></div></div>
   <div class="under"><p id="tiles"></p><label class="check"><input type="checkbox" id="xray"> Show the circuit boards inside</label></div>
-  <p class="note">Colors are just an example. Ask for yours in the order notes. Want a shape that isn’t here? <a href="#builder-custom">Build anything</a>.</p>
+  <p class="note">Colors are just an example. Ask for yours in the order notes. Want a shape that isn’t here? <a href="/custom">Build anything</a>.</p>
 </div>${panel}</main>`;
 
 const builderView = () => `${header()}
@@ -148,10 +163,10 @@ ${footer()}`;
 const dated = `<p class="muted">Last updated: ${UPDATED}</p>`;
 
 const termsView = legal("Terms of Service", `${dated}
-  <p>These terms cover buying from Bodge and using this website. Our <a href="#returns">Shipping and returns</a> page is part of them. How we handle your information is in the <a href="#privacy">Privacy Policy</a>.</p>
+  <p>These terms cover buying from Bodge and using this website. Our <a href="/returns">Shipping and returns</a> page is part of them. How we handle your information is in the <a href="/privacy">Privacy Policy</a>.</p>
 
   <h2>1. Who we are</h2>
-  <p>Bodge ("we", "us") is a small shop that sells custom and pre-built hardware through this website. You can reach us on the <a href="#contact">Contact</a> page or by replying to any email from us.</p>
+  <p>Bodge ("we", "us") is a small shop that sells custom and pre-built hardware through this website. You can reach us on the <a href="/contact">Contact</a> page or by replying to any email from us.</p>
 
   <h2>2. Who can order</h2>
   <p>You must be 13 or older to make an account. If you are under 18, a parent or guardian must agree to these terms and approve your order before you send it.</p>
@@ -179,7 +194,7 @@ const termsView = legal("Terms of Service", `${dated}
   <p>Do not break into the site, overload it, use bots to make accounts or orders, or try to see other people’s information.</p>
 
   <h2>10. Warranty and liability</h2>
-  <p>We fix faulty items as described in <a href="#returns">Shipping and returns</a>. Apart from that, and as far as the law allows, products and this website are provided as they are, without other warranties. As far as the law allows, our liability for any claim is limited to what you paid for the item concerned, and we are not liable for indirect losses. Nothing here takes away rights the law says you keep.</p>
+  <p>We fix faulty items as described in <a href="/returns">Shipping and returns</a>. Apart from that, and as far as the law allows, products and this website are provided as they are, without other warranties. As far as the law allows, our liability for any claim is limited to what you paid for the item concerned, and we are not liable for indirect losses. Nothing here takes away rights the law says you keep.</p>
 
   <h2>11. Other companies’ names</h2>
   <p>Switch, controller and other product names belong to their owners. We use them only to say what a part is. Those companies do not run or endorse Bodge.</p>
@@ -235,13 +250,13 @@ const privacyView = legal("Privacy Policy", `${dated}
   </ul>
 
   <h2>6. Your choices</h2>
-  <p>You can ask to see, correct or delete your information, wherever you live. Use the <a href="#contact">Contact</a> page with the email address on your account, or reply to any email from us. We will check it is really you, and tell you if there is something we must keep. Asking will never change how we treat you or your price.</p>
+  <p>You can ask to see, correct or delete your information, wherever you live. Use the <a href="/contact">Contact</a> page with the email address on your account, or reply to any email from us. We will check it is really you, and tell you if there is something we must keep. Asking will never change how we treat you or your price.</p>
 
   <h2>7. Do Not Track</h2>
   <p>We do not track you across other websites, so the site works the same way whether or not your browser sends a Do Not Track signal. We do not let other companies use this site for ads.</p>
 
   <h2>8. Children</h2>
-  <p>Bodge is not for children under 13, and we do not knowingly collect their information. If you think a child under 13 has given us some, <a href="#contact">tell us</a> and we will delete it. If you are 13 to 17, please read this with a parent or guardian.</p>
+  <p>Bodge is not for children under 13, and we do not knowingly collect their information. If you think a child under 13 has given us some, <a href="/contact">tell us</a> and we will delete it. If you are 13 to 17, please read this with a parent or guardian.</p>
 
   <h2>9. Keeping it safe</h2>
   <p>The site uses an encrypted connection, passwords are scrambled, and only the shop can open the orders page. No website is perfectly safe. If your information is ever exposed, we will tell you as the law requires.</p>
@@ -258,7 +273,7 @@ const returnsView = legal("Shipping and returns", `${dated}
   <p>If your ZIP code is within 10 miles of Cupertino, California, you can meet us for free instead. We agree on a time and a public place by email.</p>
   <p>Everything is made to order, so it takes time to build. We email you an expected date before you pay.</p>
   <p>If we cannot ship by the date we gave you, or within 30 days of payment if we gave no date, we will email you a new date. You can then wait, or cancel for a full refund.</p>
-  <p>Please check your address carefully. If a package is lost or arrives damaged, <a href="#contact">contact us</a> and we will sort it out.</p>
+  <p>Please check your address carefully. If a package is lost or arrives damaged, <a href="/contact">contact us</a> and we will sort it out.</p>
 
   <h2>Canceling</h2>
   <p>You can cancel for free until we start building your order. Ordering parts made just for you counts as building. If you have already paid, you get a full refund. Once we have started, you can’t cancel, unless we miss the shipping date (see above) or something is wrong with the item (see below).</p>
@@ -279,15 +294,14 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
     <div class="trap" aria-hidden="true"><label>Leave this empty<input name="bx" tabindex="-1" autocomplete="off"></label></div>
     <button class="btn" type="submit">Send message</button>
     <p class="msg" role="status"></p>
-    <p class="note">Please don’t send passwords or card numbers. See our <a href="#privacy">Privacy Policy</a>.</p>
+    <p class="note">Please don’t send passwords or card numbers. See our <a href="/privacy">Privacy Policy</a>.</p>
   </form>`);
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
-const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=12", "app.js?v=have1"], builder: ["account.js?v=12", "builder.js?v=have1"], tiles: ["account.js?v=12", "tilebuilder.js?v=have1"], terms: ["account.js?v=12"] };
+const pageScripts = { home: ["account.js?v=13", "app.js?v=seo1"], builder: ["account.js?v=13", "builder.js?v=have1"], tiles: ["account.js?v=13", "tilebuilder.js?v=seo1"], terms: ["account.js?v=13"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
-document.title = titles[current];
+document.title = PAGES[here].title;
 const root = document.createElement("div");
 root.id = "root"; root.className = "page-" + current;
 root.innerHTML = views[current]();
@@ -312,6 +326,11 @@ if (contact) contact.addEventListener("submit", async e => {
   catch (err) { console.error(err); say("That didn’t send. Try again in a moment.", true); }
   btn.disabled = false;
 });
-// Moving between pages needs a fresh build; moving within a page (#macropads, #cart) does not.
-let at = location.hash;
-addEventListener("hashchange", () => { const was = at; at = location.hash; if (route() !== current || (current === "tiles" && at.includes("keyboard") !== was.includes("keyboard"))) window.BodgeMotion.wipe(true).then(() => { scrollTo(0, 0); location.reload(); }); });
+// Moving to another page goes through the dots. Moving within a page (/#macropads, /#cart on the home page) does not.
+document.addEventListener("click", e => {
+  const a = e.target.closest?.("a[href]"); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.origin !== location.origin || !PAGES[a.pathname] || a.pathname === pathOf(location.pathname)) return;
+  e.preventDefault(); window.BodgeMotion.wipe(true).then(() => { location.href = a.href; });
+});
+addEventListener("hashchange", () => { if (moveOld()) location.reload(); });
+// Back and forward can bring a page back exactly as it was left, with an old cart in it. Build it again instead.
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });

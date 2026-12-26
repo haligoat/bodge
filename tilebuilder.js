@@ -1,9 +1,9 @@
 // Tile picker: keyboards and macropads built only from the stocked tiles in tiles.js, so every build can be made.
-// #builder-keyboard-<size>: each size is a fixed set of tiles. #builder-macropad-<K-E-A>: 1 to 3 small tiles.
+// /keyboards#<size>: each size is a fixed set of tiles. /macropads#<K-E-A>: 1 to 3 small tiles.
 const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, addBuild } = window.BodgeBoard;
-const $ = id => document.getElementById(id), isKeyboard = location.hash.includes("keyboard");
+const $ = id => document.getElementById(id), isKeyboard = isKb;   // isKb is set by site.js
 const NAMES = { K: "3×3", E: "Knob", A: "Arrows", G: "Numpad", N: "Nav cluster", F: "Function strip" };
-const asked = location.hash.split("-").slice(2);
+const asked = location.hash.slice(1).split("-");
 let combo = T.combos.some(c => c.id === asked[0]) ? asked[0] : "60";
 let macro = !isKeyboard && asked.length && asked.length <= T.macro.max && asked.every(i => T.macro.tiles.includes(i)) ? asked : ["K"];
 let keySw = {}, keyTxt = {}, sel = -1;
@@ -28,7 +28,7 @@ function render() {
   else $("macro").innerHTML = macro.map((id, i) => `<button type="button" class="chip on" data-rm="${i}" ${macro.length === 1 ? "disabled" : ""} aria-label="Remove ${NAMES[id]}">${NAMES[id]}${macro.length === 1 ? "" : " ×"}</button>`).join("")
     + (macro.length < T.macro.max ? T.macro.tiles.map(id => `<button type="button" class="chip" data-put="${id}">+ ${NAMES[id]}</button>`).join("") : `<span class="note">That’s the most: three blocks.</span>`);
 }
-const fresh = () => { keySw = {}; keyTxt = {}; sel = -1; history.replaceState(null, "", isKeyboard ? "#builder-keyboard-" + combo : "#builder-macropad-" + macro.join("-")); render(); };
+const fresh = () => { keySw = {}; keyTxt = {}; sel = -1; history.replaceState(null, "", "#" + (isKeyboard ? combo : macro.join("-"))); render(); };
 if (isKeyboard) $("sizes").onclick = e => { const b = e.target.closest("[data-c]"); if (b) { combo = b.dataset.c; fresh(); $("sizes").querySelector(`[data-c="${combo}"]`).focus(); } };
 else $("macro").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.put) { macro = [...macro, b.dataset.put]; } else macro = macro.filter((_, i) => i !== +b.dataset.rm); fresh(); };
 

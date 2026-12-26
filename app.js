@@ -64,7 +64,7 @@ function renderHero() {
   $("heroSizes").innerHTML = BB.T.combos.map(x => `<button type="button" data-size="${x.id}" aria-pressed="${x.id === size}">${BB.SHORT[x.id]}</button>`).join("");
   $("heroPrice").textContent = fmt(pr.total); priceSign.set(pr.total.toFixed(2));
   $("heroWhat").textContent = `${c.keys} keys, with ${pr.sw.name} switches`;
-  $("heroGo").href = "#builder-keyboard-" + size;
+  $("heroGo").href = "/keyboards#" + size;
   $("moneyTitle").textContent = `${size === "100" ? "A full-size keyboard" : size === "tkl" ? "A TKL keyboard" : `A ${BB.SHORT[size]} keyboard`} is ${fmt(pr.total)}. Here’s where it goes.`;
   const q = pr.parts;
   apart.set(L, parts);
@@ -138,7 +138,7 @@ addEventListener("pointerup", allUp); addEventListener("pointercancel", allUp);
 function renderPads() {
   $("padRow").innerHTML = [["K", "3×3"], ["K,E", "3×3 and a knob"], ["A,E", "Arrows and a knob"], ["G", "Numpad"]].map(([ids, name]) => {
     const pr = BB.priceOf(BB.macroParts(ids.split(",")));
-    return `<a href="#builder-macropad-${ids.replace(",", "-")}" data-pad="${ids}"><div class="mini"></div><h3>${name}</h3><p>${fmt(pr.total)}</p></a>`;
+    return `<a href="/macropads#${ids.replaceAll(",", "-")}" data-pad="${ids}"><div class="mini"></div><h3>${name}</h3><p>${fmt(pr.total)}</p></a>`;
   }).join("");
   document.querySelectorAll("[data-pad]").forEach(a => { const parts = BB.macroParts(a.dataset.pad.split(",")); const m = a.firstElementChild; m.classList.add("hold"); const real = BB.layoutOf(parts);
     // Blocks start apart and snap together.
@@ -195,7 +195,7 @@ function renderCart() {
     count += q;
     return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.sum)}</small>${p.packs?.length ? `<br><span class="note">Includes ${p.packs.map(x => `${x.packs} whole pack${x.packs === 1 ? "" : "s"} of ${esc(x.s.name)}`).join(" and ")}, bought for this order</span>` : q > 1 ? `<br><span class="note">${p.again < p.price ? `${fmt(p.price)} for ${p.sets > 1 ? "the first of every five" : "the first"}, ${fmt(p.again)} for each extra` : `${fmt(p.price)} each`}</span>` : ""}</span>
       <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more"${q >= 99 ? " disabled" : ""}>+</button></span></div>`;
-  }).join("") : `<p class="empty">Nothing in here yet. <a href="#builder-keyboard">Design a keyboard</a> or <a href="#builder-macropad">a macropad</a>.</p>`;
+  }).join("") : `<p class="empty">Nothing in here yet. <a href="/keyboards">Design a keyboard</a> or <a href="/macropads">a macropad</a>.</p>`;
   $("delivery").hidden = $("cartTotals").hidden = !ids.length;
   renderWays(); showCode();
   if ($("cartCount").textContent !== "" && !still.matches) $("cartCount").animate([{ transform: "scale(1.5)" }, { transform: "none" }], 260);

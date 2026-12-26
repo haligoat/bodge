@@ -129,7 +129,7 @@ window.BodgeBoard = (() => {
     builds[id] = build; cart["build:" + id] = 1;
     try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
     catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
-    window.BodgeMotion.wipe(true).then(() => { location.href = "index.html#cart"; });
+    window.BodgeMotion.wipe(true).then(() => { location.href = "/#cart"; });
   }
   return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, addBuild };
 })();
