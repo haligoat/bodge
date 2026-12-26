@@ -1,6 +1,9 @@
 const cfg = window.BODGE || {};
 const fmt = n => new Intl.NumberFormat("en-US", { style: "currency", currency: cfg.currency || "USD" }).format(n);
 const $ = id => document.getElementById(id);
+const account = window.BodgeAccount, r2 = n => Math.round(n * 100) / 100;
+const canOrder = () => account.state.status === "in" && account.state.shared;
+let promo = null;   // a discount code the server said yes to
 let products = [];
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
@@ -8,16 +11,19 @@ const save = () => { try { localStorage.setItem("bodgeCart", JSON.stringify(cart
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Cart keys are "id" or "id:units" for custom products.
-const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
-function buildInfo(b) {
-  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles);
-  const own = b.layout.filter(i => i.txt != null).length, knobs = pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : "";
-  return { name: `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} keys${knobs}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}${pr.keycaps !== "none" && own ? `, ${own} custom label${own > 1 ? "s" : ""}` : ""}`, price: pr.total };
-}
+const builds = () => {
+  let all; try { all = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; }
+  // Saved before the site knew this shape is a standard one: give it the standard price.
+  for (const b of Object.values(all)) { const tiles = !b.tiles && b.layout && window.bodgeTilesFor(b.layout); if (tiles) { const c = window.BODGE_TILES.combos.find(c => c.parts.map(p => p.tile).join() === tiles.join()); Object.assign(b, { tiles, name: c ? c.name + " keyboard" : "Macropad" }); } }
+  return all;
+};
+const buildInfo = (b, qty = 1) => { const l = window.bodgeLine(b, qty); return { name: window.bodgeName(b), price: l.total, sum: l.sum, again: l.again, sets: Math.ceil(qty / 5) }; };
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
 const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", window.bodgeCheapest().id).total;
-function item(key) {
-  if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
+/** What a cart line is and costs. sum: for all of them. */
+function item(key, qty = 1) { const p = oneItem(key, qty); return p && { sum: r2(p.price * qty), ...p }; }
+function oneItem(key, qty) {
+  if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; try { return b && b.layout ? buildInfo(b, qty) : null; } catch { return null; } }
   const [id, u] = key.split(":");
   const p = products.find(x => x.id === id);
   if (!p) return null;
@@ -63,9 +69,9 @@ function renderHero() {
   const q = pr.parts;
   apart.set(L, parts);
   $("inSw").textContent = `${pr.k} ${pr.sw.name} switches, one under every key.`; $("inSwP").textContent = fmt(q.switches);
-  $("inPcb").textContent = `${parts.length} small boards that join up, with a diode for every key.`; $("inPcbP").textContent = fmt(q.pcb + q.ship + q.diodes);
+  $("inPcb").textContent = `${parts.length} small boards that join up, with a diode for every key.`; $("inPcbP").textContent = fmt(q.pcb + q.ship + q.diodes + q.stabs);
   $("inCtl").textContent = fmt(q.controller); $("inAll").textContent = fmt(pr.total);
-  const rows = [["Switches", q.switches], ["Circuit boards", q.pcb], ["Getting the boards to us", q.ship], ["Controller", q.controller], ["Diodes", q.diodes], ["Case and keycaps", 0]].sort((a, b) => b[1] - a[1]).map(r => [r[0], r2(r[1])]);
+  const rows = [["Switches", q.switches], ["Circuit boards", q.pcb], ["Getting the boards to us", q.ship], ["Controller", q.controller], ["Diodes and stabilizers", q.diodes + q.stabs], ["Case and keycaps", 0]].sort((a, b) => b[1] - a[1]).map(r => [r[0], r2(r[1])]);
   rows.push([`Our ${Math.round(cfg.build.margin * 100)}%`, r2(pr.total - rows.reduce((a, r) => a + r[1], 0)), 1]);
   // Only the dots that weren't there before pop in.
   let n = 0;
@@ -151,9 +157,11 @@ function renderPads() {
   tilt($("customBoard"), $("custom"), 7);
   if (!still.matches) seen($("customBoard"), () => setTimeout(() => $("shuffle").click(), 700), .6);
   $("customFrom").textContent = `From ${fmt(minBuild(1))} for a single key.`;
-  const S = cfg.build.switches, n = g => S.filter(s => window.bodgeGroup(s) === g).length, lo = window.bodgePerSwitch(window.bodgeCheapest()) * (1 + cfg.build.margin);
+  const S = cfg.build.switches, n = g => S.filter(s => window.bodgeGroup(s) === g).length, lo = window.bodgeEach(window.bodgeCheapest());
   $("swFacts").textContent = `${S.length} kinds, from ${fmt(lo)} each: ${n("silent")} silent, ${n("clicky")} clicky and ${n("medium")} in between. You can even mix them, one key at a time.`;
 }
+
+{ const from = ids => fmt(window.bodgeShip("95020", [{ layout: BB.layoutOf(ids), qty: 1 }]).options[0].price); $("shipSmall").textContent = from(BB.macroParts(["K"])); $("shipBig").textContent = from(BB.comboParts("60")); }
 
 function renderProducts() {
   const el = $("products"), list = products.filter(p => !p.builder);
@@ -176,19 +184,42 @@ function renderProducts() {
 }
 
 function renderCart() {
-  const ids = Object.keys(cart);
-  let total = 0, count = 0;
-  $("cartTotalRow").hidden = !ids.length;
+  const ids = Object.keys(cart); let count = 0;
   $("cartItems").innerHTML = ids.length ? ids.map(id => {
-    const p = item(id); const q = cart[id]; if (!p) return ""; // prices still loading
-    total += p.price * q; count += q;
-    return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.price)}</small></span>
-      <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more">+</button></span></div>`;
+    const q = cart[id], p = item(id, q); if (!p) return ""; // prices still loading
+    count += q;
+    return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.sum)}</small>${q > 1 ? `<br><span class="note">${p.again < p.price ? `${fmt(p.price)} for ${p.sets > 1 ? "the first of every five" : "the first"}, ${fmt(p.again)} for each extra` : `${fmt(p.price)} each`}</span>` : ""}</span>
+      <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more"${q >= 99 ? " disabled" : ""}>+</button></span></div>`;
   }).join("") : `<p class="empty">Nothing in here yet. <a href="#builder-keyboard">Design a keyboard</a> or <a href="#builder-macropad">a macropad</a>.</p>`;
-  $("cartTotal").textContent = fmt(total); showCode();
+  $("delivery").hidden = $("cartTotals").hidden = !ids.length;
+  renderWays(); showCode();
   if ($("cartCount").textContent !== "" && !still.matches) $("cartCount").animate([{ transform: "scale(1.5)" }, { transform: "none" }], 260);
   $("cartCount").textContent = count;
 }
+
+// ---------- getting it there: free near Cupertino, USPS for everyone else ----------
+let ship = { zip: "", way: "" }; try { ship = { ...ship, ...JSON.parse(localStorage.getItem("bodgeShip") || "{}") }; } catch {}
+$("zip").value = ship.zip;
+const cartLines = () => { const all = builds(); return Object.entries(cart).map(([k, qty]) => ({ layout: all[k.slice(6)]?.layout, qty })).filter(l => l.layout); };
+const cartSum = () => r2(Object.entries(cart).reduce((s, [id, q]) => s + (item(id, q)?.sum || 0), 0));
+/** The options for this cart and ZIP, and the one picked. */
+const quote = () => { const q = window.bodgeShip(ship.zip, cartLines()); return q && { ...q, way: q.options.find(o => o.id === ship.way) || q.options[0] }; };
+function renderWays() {
+  const q = quote(), box = $("ways"), full = ship.zip.length === 5, was = document.activeElement?.closest?.("#ways") && document.activeElement.value;
+  $("zipMsg").textContent = full && !window.bodgeZip(ship.zip) ? "We can’t find that ZIP code. Check the numbers." : "";
+  box.innerHTML = !q ? "" : `${q.local ? "" : `<p class="note">${ship.zip} is more than 10 miles from Cupertino, so we’ll ship it.</p>`}${q.options.map(o => `<label class="way"><input type="radio" name="way" value="${o.id}"${o === q.way ? " checked" : ""}><span><strong>${o.name}</strong><small>${o.note}</small></span><b>${o.price ? fmt(o.price) : "Free"}</b></label>`).join("")}${q.parcel.boxes > 1 ? `<p class="note">This is heavy enough to go in ${q.parcel.boxes} boxes. The prices cover all of them.</p>` : ""}`;
+  if (was) box.querySelector(`[value="${was}"]`)?.focus({ preventScroll: true });
+  const away = !!q && q.way.id !== "local"; $("addrBox").hidden = !away; $("addrBox").disabled = !away; $("oArea").textContent = away ? `${q.state} ${q.zip}` : "";
+  renderTotals(q);
+}
+const percentOff = () => promo ? promo.percent : account.state.user?.reward && canOrder() ? 10 : 0;
+function renderTotals(q = quote()) {
+  const goods = cartSum(), off = percentOff(), less = r2(goods - window.bodgeBill(goods, off)), row = (a, b, c = "") => `<div${c && ` class="${c}"`}><dt>${a}</dt><dd>${b}</dd></div>`;
+  $("cartTotals").innerHTML = row(Object.values(cart).reduce((a, b) => a + b, 0) === 1 ? "Your build" : "Your builds", fmt(goods)) + (off ? row(promo ? `Code ${esc(promo.promo)}, ${off}% off` : `Friend joined, ${off}% off`, "−" + fmt(less)) : "") + row(q?.way.id === "local" ? "Local meet-up" : "Shipping", q ? q.way.price ? fmt(q.way.price) : "Free" : "Add your ZIP code") + row("Total", fmt(window.bodgeBill(goods, off, q?.way.price)) + (q ? "" : "<small>plus shipping</small>"), "sum");
+}
+const keepShip = () => { try { localStorage.setItem("bodgeShip", JSON.stringify(ship)); } catch {} };
+$("zip").addEventListener("input", () => { const v = $("zip").value.replace(/\D/g, "").slice(0, 5); if ($("zip").value !== v) $("zip").value = v; ship = { zip: v, way: ship.way }; if (v.length === 5 || !v) keepShip(); renderWays(); });
+$("ways").addEventListener("change", e => { ship.way = e.target.value; keepShip(); renderWays(); });
 
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
@@ -201,9 +232,9 @@ document.addEventListener("click", e => {
       if (!(n >= p.custom.min && n <= p.custom.max)) { alert(`Pick ${p.custom.min}–${p.custom.max} ${p.custom.unitLabel}.`); return; }
       key += ":" + n;
     }
-    cart[key] = (cart[key] || 0) + 1; save(); renderCart(); openCart();
+    cart[key] = Math.min(99, (cart[key] || 0) + 1); save(); renderCart(); openCart();
   }
-  if (t.dataset.inc) { cart[t.dataset.inc]++; save(); renderCart(); }
+  if (t.dataset.inc) { cart[t.dataset.inc] = Math.min(99, cart[t.dataset.inc] + 1); save(); renderCart(); }
   if (t.dataset.dec) { if (--cart[t.dataset.dec] <= 0) delete cart[t.dataset.dec]; save(); renderCart(); }
 });
 document.addEventListener("input", e => {
@@ -223,25 +254,24 @@ const closeCart = () => { $("cart").inert = true; $("cart").classList.remove("op
 addEventListener("keydown", e => { if (e.key === "Escape" && $("cart").classList.contains("open")) closeCart(); });
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
-// Who can order: someone signed in who has shared their link. The 10% reward is worked out on the server and taken off in the email with the total.
-const account = window.BodgeAccount, r2 = n => Math.round(n * 100) / 100;
-const canOrder = () => account.state.status === "in" && account.state.shared;
+// Who can order: someone signed in who has shared their link. The server works out the 10% reward again when the order arrives.
 account.mount($("account"));
 account.onChange(s => {
   $("orderForm").hidden = !canOrder();
-  if (canOrder()) { $("oName").value ||= s.last?.name || s.user.name; $("oAddr").value ||= s.last?.address || ""; }   // filled in from last time
-  if (s.status !== "in") $("orderForm").reset();
+  if (canOrder()) { $("oName").value ||= s.last?.name || s.user.name; const m = s.last?.address?.match(/^(.+)\n(.+), [A-Z]{2} \d{5}$/s); if (m) { $("oStreet").value ||= m[1].replace(/\n/g, ", "); $("oCity").value ||= m[2]; } }   // filled in from last time
+  if (s.status !== "in") { $("orderForm").reset(); promo = null; }
+  renderTotals();
 });
 
 // Discount codes: the server decides; this only shows what it said.
-let promo = null; const CODE_SAYS = { "no-code": "That code doesn’t work. Check the spelling.", "code-over": "That code has ended.", "code-used": "You’ve already used that code.", "code-gone": "That code has been used up.", "code-smaller": "You already have 10% off this order, and that’s as good or better.", "slow-down": "Too many tries. Wait 15 minutes and try again." };
-const cartSum = () => r2(Object.entries(cart).reduce((s, [id, q]) => s + (item(id)?.price || 0) * q, 0)), sayCode = (t, bad) => { $("codeMsg").textContent = t; $("codeMsg").classList.toggle("bad", !!bad); };
-const showCode = () => { if (promo) sayCode(`${promo.promo}: ${promo.percent}% off. ${fmt(r2(cartSum() * (100 - promo.percent) / 100))} before shipping.`); };
+const CODE_SAYS = { "no-code": "That code doesn’t work. Check the spelling.", "code-over": "That code has ended.", "code-used": "You’ve already used that code.", "code-gone": "That code has been used up.", "code-smaller": "You already have 10% off this order, and that’s as good or better.", "slow-down": "Too many tries. Wait 15 minutes and try again." };
+const sayCode = (t, bad) => { $("codeMsg").textContent = t; $("codeMsg").classList.toggle("bad", !!bad); };
+const showCode = () => { if (promo) sayCode(`${promo.promo}: ${promo.percent}% off your build${Object.keys(cart).length > 1 ? "s" : ""}. It’s in the total above.`); renderTotals(); };
 async function applyCode() {
-  const v = $("oCode").value.trim(); promo = null; if (!v) { sayCode(""); return true; }
+  const v = $("oCode").value.trim(); promo = null; renderTotals(); if (!v) { sayCode(""); return true; }
   $("oApply").disabled = true; try { promo = await account.code(v); $("oCode").value = promo.promo; showCode(); return true; } catch (err) { sayCode(CODE_SAYS[err.message] || "We couldn’t check that code. Try again.", true); return false; } finally { $("oApply").disabled = false; }
 }
-$("oApply").onclick = applyCode; $("oCode").addEventListener("input", () => { promo = null; sayCode(""); });
+$("oApply").onclick = applyCode; $("oCode").addEventListener("input", () => { promo = null; sayCode(""); renderTotals(); });
 $("oCode").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applyCode(); } });
 
 $("orderForm").addEventListener("submit", async e => {
@@ -249,9 +279,12 @@ $("orderForm").addEventListener("submit", async e => {
   const msg = $("orderMsg");
   if (!Object.keys(cart).length) { msg.textContent = "Add something first."; return; }
   if (!canOrder()) { msg.textContent = "Sign in and share your link first."; return; }
-  const f = new FormData(e.target);
-  const items = Object.entries(cart).map(([id, q]) => { const p = item(id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
-  const total = r2(Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0));
+  const q = quote(); if (!q) { msg.textContent = "Add your ZIP code first, so we know how to get it to you."; $("zip").focus(); $("zip").scrollIntoView({ block: "center" }); return; }
+  const f = new FormData(e.target), clean = v => String(v || "").trim().replace(/\s+/g, " "), away = q.way.id !== "local";
+  if (away && (!clean(f.get("street")) || !clean(f.get("city")))) { msg.textContent = "Fill in your address first."; return; }
+  const address = away ? `${clean(f.get("street"))}\n${clean(f.get("city"))}, ${q.state} ${q.zip}` : `Local meet-up, ZIP ${q.zip}`;
+  const items = Object.entries(cart).map(([id, q]) => { const p = item(id, q); return `${q} x ${p.name}: ${fmt(p.sum)}`; });
+  const total = r2(cartSum() + q.way.price);
   const layouts = Object.keys(cart).filter(k => k.startsWith("build:")).map(k => {
     const b = builds()[k.slice(6)];
     return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u, " + window.bodgeSwitch(i.sw || b.switch).name}${i.txt != null ? `, says "${i.txt}"${i.was ? ` instead of ${i.was}` : ""}` : ""} @ (${i.x}, ${i.y})`).join("\n");
@@ -260,12 +293,13 @@ $("orderForm").addEventListener("submit", async e => {
   const btn = e.target.querySelector("[type=submit]"); btn.disabled = true; msg.textContent = "Sending…";
   if (!promo && !await applyCode()) { btn.disabled = false; msg.textContent = "Fix or clear the discount code, then send again."; return; }
   try {
-    const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(b ? { build: b } : {}) }; });
-    const fields = { name: f.get("name"), address: f.get("address"), notes: f.get("notes"), order: items.join("\n"), total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
+    const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key, qty), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(qty > 1 ? { sum: p.sum } : {}), ...(b ? { build: b } : {}) }; });
+    lines.push({ key: q.way.key, qty: 1, name: q.way.name, price: q.way.price });
+    const fields = { name: f.get("name"), address, notes: f.get("notes"), order: items.join("\n"), shipping: `${q.way.name}: ${q.way.price ? fmt(q.way.price) : "free"}`, total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
     const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines, ...(promo ? { promo: promo.promo } : {}) });
     cart = {}; save(); renderCart(); $("oNotes").value = $("oCode").value = ""; promo = null; sayCode("");
-    msg.textContent = `Order received${sent?.discount ? `, with ${sent.discount}% off` : ""}. We’ll email you the final total and payment details. You can see it in your account.`; msg.scrollIntoView({ block: "nearest" });
-  } catch (err) { console.error(err); if (CODE_SAYS[err.message] && err.message !== "slow-down") { promo = null; sayCode(CODE_SAYS[err.message], true); } msg.textContent = CODE_SAYS[err.message] && err.message !== "slow-down" ? "Your order wasn’t sent: check the discount code." : err.message === "signed-out" ? "You’ve been signed out. Sign in and send it again." : err.message === "slow-down" ? "That’s a lot of orders at once. Try again in an hour." : err.message === "too-many-keys" ? "That board has more than 150 parts, which is more than we can build. Make it smaller and send it again." : err.message === "bad-order" ? "Something in your cart isn’t right. Remove the board, build it again, then send." : "We couldn't send your order. Please try again in a moment."; }
+    msg.textContent = `Order received${sent?.bill != null ? `: ${fmt(sent.bill)}${sent.discount ? ` with ${sent.discount}% off` : ""}` : ""}. We’ll email you to confirm it and arrange ${away ? "payment" : "payment and where to meet"}. You can see it in your account.`; msg.scrollIntoView({ block: "nearest" });
+  } catch (err) { console.error(err); if (CODE_SAYS[err.message] && err.message !== "slow-down") { promo = null; sayCode(CODE_SAYS[err.message], true); } msg.textContent = CODE_SAYS[err.message] && err.message !== "slow-down" ? "Your order wasn’t sent: check the discount code." : err.message === "signed-out" ? "You’ve been signed out. Sign in and send it again." : err.message === "slow-down" ? "That’s a lot of orders at once. Try again in an hour." : err.message === "too-many-keys" ? "That board has more than 150 parts, which is more than we can build. Make it smaller and send it again." : err.message === "price-changed" ? "Our prices were updated since you opened this page. Reload it to see the new total, then send." : err.message === "bad-address" ? "Check your ZIP code and address, then send again." : err.message === "bad-order" ? "Something in your cart isn’t right. Remove the board, build it again, then send." : "We couldn't send your order. Please try again in a moment."; }
   btn.disabled = false;
 });
 

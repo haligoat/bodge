@@ -10,19 +10,27 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(Error(d.error), { status: r.status }); return d;
 }
 const say = t => { $("said").textContent = t; clearTimeout(quiet); quiet = setTimeout(() => $("said").textContent = "", 6000); };
-const bill = o => Math.round(o.total * (100 - o.discount)) / 100;
+/** The shipping line of an order: null for orders from before shipping was on the site. */
+const wayOf = o => (Array.isArray(o.items) ? o.items : []).find(i => bodgeIsShip(i?.key)) || null, bill = o => { const s = wayOf(o)?.price || 0; return bodgeBill(o.total - s, o.discount, s); };
 // Prices are parts plus the markup, so past this many percent off, an order loses money.
 const EVEN = Math.floor(100 * BODGE.build.margin / (1 + BODGE.build.margin));
-/** What our own price list says, because the total in an order came from the customer's browser. null: has something other than boards in it. */
-function priceNow(o) { try { let s = 0; for (const i of o.items) { if (!i.build) return null; s += i.qty * bodgePrice(i.build.layout, i.build.keycaps, i.build.switch, i.build.tiles || undefined).total; } return Math.round(s * 100) / 100; } catch { return -1; } }
+/** Our own price list again, as a second check on the server: { total, cost, parcel }. null: has something other than boards in it. false: can't be worked out. */
+function priceNow(o) {
+  try {
+    let total = 0, cost = 0; const at = bodgeWhen(o), way = wayOf(o), lines = [];
+    for (const i of o.items) { if (i === way) continue; if (!i.build) return null; const b = { ...i.build, tiles: i.build.tiles || undefined }; total += bodgeLine(b, i.qty, at).sum; cost += bodgeLine(b, i.qty).costs; lines.push({ layout: b.layout, qty: i.qty }); }
+    if (way) { const [, id, zip] = way.key.split(":"); total += bodgeShip(zip, lines).options.find(w => w.id === id).price; }
+    return { total: Math.round(total * 100) / 100, cost, parcel: bodgeParcel(lines) };
+  } catch { return false; }
+}
 
 const says = i => { const l = i.build?.keycaps === "none" ? [] : (i.build?.layout || []).filter(k => k.txt != null); return l.length ? `<br><small>Key labels: ${l.map(k => `${k.was ? esc(k.was) : `key at ${esc(k.x)}, ${esc(k.y)}`} says ${k.txt ? `“${esc(k.txt)}”` : "nothing"}`).join("; ")}</small>` : ""; };
 /** One strange order must never hide the rest. */
 const safely = (f, what) => x => { try { return f(x); } catch (e) { console.error(e); return `<article class="row"><p class="warn">This ${what} can’t be shown (${esc(x?.id)}). It is still saved.</p></article>`; } };
 function orderRow(o) {
-  const real = priceNow(o), off = real !== null && Math.abs(real - o.total) > .011;
+  const real = priceNow(o), off = real === false || (real && Math.abs(real.total - o.total) > .011), way = wayOf(o), left = real ? Math.round((bill(o) - (way?.price || 0) - real.cost) * 100) / 100 : 0;
   return `<article class="row"><div><h2>${esc(o.name)}</h2><p><a href="mailto:${esc(encodeURIComponent(o.email).replace("%40", "@"))}">${esc(o.email)}</a></p><p class="addr">${esc(o.address)}</p>${o.notes ? `<p class="addr"><small>Notes: ${esc(o.notes)}</small></p>` : ""}</div>
-    <div><ul>${o.items.map(i => `<li>${esc(i.qty)} x ${esc(i.name)}${says(i)}</li>`).join("")}</ul><p><strong>Bill ${money(bill(o))}</strong>${o.discount ? ` <small>(${o.discount}% off ${money(o.total)}${o.promo ? `, code ${esc(o.promo)}` : ", friend joined"})</small>` : ""} <small>plus shipping</small></p>${off ? `<p class="warn">${real < 0 ? "This build isn’t one the site can make. Check it by hand." : `Your price list says ${money(real)}. Check before billing.`}</p>` : real === null ? `<p><small>Check the price by hand.</small></p>` : ""}<small>${day(o.at)} · ${esc(o.id)}</small></div>
+    <div><ul>${o.items.filter(i => i !== way).map(i => `<li>${esc(i.qty)} x ${esc(i.name)}${says(i)}</li>`).join("")}</ul><p><strong>Bill ${money(bill(o))}</strong>${o.discount ? ` <small>(${o.discount}% off ${money(o.total)}${o.promo ? `, code ${esc(o.promo)}` : ", friend joined"})</small>` : ""} <small>${way ? way.price ? `${money(way.price)} of it is shipping` : "" : "plus shipping"}</small></p>${way ? `<p>${esc(way.name)}${way.price && real ? `<br><small>About ${real.parcel.boxes > 1 ? `${real.parcel.boxes} boxes of ` : ""}${real.parcel.lb} lb, ${real.parcel.inches} in long. Weigh it, then buy the label online</small>` : ""}</p>` : ""}${real && !off ? `<p${left < 0 ? ` class="warn"` : ""}>${left < 0 ? `Loses about ${money(-left)} at today’s costs` : `<small>About ${money(left)} left for you after parts</small>`}</p>` : ""}${off ? `<p class="warn">${real === false ? "This build isn’t one the site can make. Check it by hand." : `Your price list says ${money(real.total)}. Check before billing.`}</p>` : real === null ? `<p><small>Check the price by hand.</small></p>` : ""}<small>${day(o.at)} · ${esc(o.id)}</small></div>
     <div class="do"><label>Status<select data-status="${esc(o.id)}">${D.statuses.map(s => `<option value="${s}"${s === o.status ? " selected" : ""}>${WORDS[s]}</option>`).join("")}</select></label></div></article>`;
 }
 function userRow(u) {

@@ -77,7 +77,7 @@ window.BodgeBoard = (() => {
     let tab = window.bodgeGroup(window.bodgeSwitch(select.value));
     const show = () => {
       box.innerHTML = `<div class="seg" role="group" aria-label="Kind of switch">${Object.keys(GROUPS).filter(g => inGroup(g).length).map(g => `<button type="button" data-g="${g}" aria-pressed="${g === tab}">${GROUPS[g][0]}</button>`).join("")}</div><p class="note">${GROUPS[tab][1]}</p>
-        <div class="swlist">${inGroup(tab).map(s => `<button type="button" data-s="${s.id}" aria-pressed="${s.id === select.value}"><span>${esc(s.name)}${s.type && s.type !== tab ? `<small>${esc(s.type)}</small>` : ""}</span><span>${money(window.bodgePerSwitch(s) * (1 + P.margin))} each</span></button>`).join("")}</div>`;
+        <div class="swlist">${inGroup(tab).map(s => `<button type="button" data-s="${s.id}" aria-pressed="${s.id === select.value}"><span>${esc(s.name)}${s.type && s.type !== tab ? `<small>${esc(s.type)}</small>` : ""}</span><span>${money(window.bodgeEach(s))} each</span></button>`).join("")}</div>`;
     };
     box.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -105,6 +105,12 @@ window.BodgeBoard = (() => {
   /** Fills the "this key only" list. */
   function keySwitches(select) { select.add(new Option("Same as the rest", "")); for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name, s.id))); if (og.children.length) select.append(og); } }
   const swColor = id => `hsl(${(P.switches.findIndex(s => s.id === id) * 47 + 200) % 360} 70% 45%)`;
+  /** The line under a price: what getting it there costs, once we know the ZIP code (typed in the cart, kept in this browser). */
+  function shipNote(L) {
+    const el = document.getElementById("shipNote"); let zip = ""; try { zip = JSON.parse(localStorage.getItem("bodgeShip") || "{}").zip || ""; } catch {}
+    const way = L.length && window.bodgeShip(zip, [{ layout: L, qty: 1 }])?.options[0];
+    el.textContent = !way ? "Plus shipping. Near Cupertino, meeting up is free." : way.price ? `Plus ${money(way.price)} shipping to ${zip}.` : "No shipping: meeting up near you is free.";
+  }
   /** Saves a build and opens the cart. */
   function addBuild(build) {
     const id = Date.now().toString(36); let builds = {}, cart = {};
@@ -114,5 +120,5 @@ window.BodgeBoard = (() => {
     catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
     window.BodgeMotion.wipe(true).then(() => { location.href = "index.html#cart"; });
   }
-  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild };
+  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, keySwitches, keyText, nextKey, swColor, shipNote, addBuild };
 })();

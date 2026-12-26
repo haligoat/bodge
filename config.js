@@ -4,8 +4,7 @@ window.BODGE = {
   // 2. Paste its endpoint here, e.g. "https://formspree.io/f/abcdwxyz"
   orderEndpoint: "https://formspree.io/f/xbgovbpn",
   currency: "USD",
-  // Custom board pricing (builder.html)
-  // Custom board pricing (builder.html). Edit the numbers here.
+  // Custom board pricing. Edit the numbers here, and add the old ones to `was` at the bottom so orders already sent keep their price.
   build: {
     // MX-style switches. Micro Center ones were found by web search Dec 20 2026 (stock varies by store, unconfirmed).
     // Outemu ones are from Amazon: only listings with decent reviews and a price we could find.
@@ -42,55 +41,94 @@ window.BODGE = {
     // JLC bare PCB, 2 layers, 1.6 mm, 5 boards (each layout is unique, so the order is charged in full).
     // From JLC's instant quote, Dec 20 2026: $2 if both sides are 100 mm or less; otherwise about $4.08 + $0.048 per cm2
     // (120x96 $9.60, 180x96 $12.40, 249x96 $15.60, 306x115 $21.00, 363x115 $24.10, 439x115 $28.30).
-    pcbSmall: 2, pcbSmallMax: 100, pcbFixed: 4.08, pcbPerCm2: 0.048, pcbMargin: 9.5,  // pcbMargin: mm of board around the keys (9.5 keeps a 3x3 + knob under 100 mm)
+    // Lead-free solder (our choice) adds about $1.20: seen in JLC's cart for small boards, assumed the same for big ones.
+    pcbSmall: 3.2, pcbSmallMax: 100, pcbFixed: 5.28, pcbPerCm2: 0.048, pcbMargin: 9.5,  // pcbMargin: mm of board around the keys (9.5 keeps a 3x3 + knob under 100 mm)
     // Shipping: JLC "Global Standard Direct Line" to the US, 8-10 business days, the cheapest option at every size.
     // It goes by the weight of the 5 boards (JLC quote, Dec 20 2026): 60x60 0.18 kg $3.12 (sale price), 180x96 0.42 kg $13.44,
     // 439x115 1.00 kg $25.77. Weight is about 0.117 kg + 0.00175 kg per cm2; cost about $4.50 + $21.30 per kg. Import fees may be extra.
     shipSmall: 3.12, shipBase: 4.5, shipPerKg: 21.3, kgBase: 0.117, kgPerCm2: 0.00175,
     controller: 3.33,       // USB-C RP2040 board shaped like a Pico, pins soldered on: Amazon B0HN4DZ1B4, 3 for $9.99 (Dec 25 2026)
-    directPins: 23,         // up to this many pins needed, every key gets its own pin and no diodes
+    directPins: 26,         // up to this many pins needed (1 per key, 3 per knob), every key gets its own pin and no diodes
     diode: 0.05,            // per key when a key grid is needed (estimated)
     // Tile boards (see tiles/gen_tiles.mjs): every tile is 100 mm or less, ordered 5 of each design at a time and kept in stock.
-    // tileBoard: JLC price per design for 5 (the $2 small-board price; JLC may charge more for extra designs in one order: check).
+    // JLC price for 5 of one design, lead-free, from the real cart on Dec 25 2026: tileFirst for the first design in an order, tileBoard for each one after.
     // tileLink: wire between two tiles, soldered from hookup wire (estimated, Micro Center). Every tile build needs diodes.
-    tileBoard: 2, tileBatch: 5, tileLink: 0.3,
+    tileFirst: 3.2, tileBoard: 5.1, tileBatch: 5, tileLink: 0.3,
+    stab: 0.17,             // stabilizer wire for each key 2u or wider: 16 inches of a $3 stick covers 8 (the rest is printed)
     encoder: 3,             // rotary encoder (knob), estimated: confirm the Micro Center price
+    whole: true,            // each switch costs a whole number of cents, so what is on screen adds up
+    copies: true,           // JLC always makes 5 of a one-off board, so copies 2 to 5 don't pay for it again
+    // What was different before each of these times (UTC). An order is always checked against the list its customer saw.
+    was: (old => [["2026-12-26T05:42:15Z", { ...old, controller: 3.99 }], ["2026-12-26T05:45:30Z", { ...old, controller: 5 }], ["2026-12-26T08:20:00Z", old]])({ pcbSmall: 2, pcbFixed: 4.08, directPins: 23, knobPins: 2, tileFirst: 2, tileBoard: 2, stab: 0, whole: false, copies: false }),
   },
 };
 
-// One price function used by both the builder and the cart.
+// One price function used by the pages, the server and the Mac (order-link/orders.mjs).
 window.bodgeSwitch = id => window.BODGE.build.switches.find(s => s.id === id) || window.BODGE.build.switches[0];
 window.bodgeGroup = s => s.group || "medium";
 window.bodgeCheapest = () => window.BODGE.build.switches.reduce((a, s) => window.bodgePerSwitch(s) < window.bodgePerSwitch(a) ? s : a);
 window.bodgePerSwitch = s => s.packPrice / (s.pack || window.BODGE.build.packSize);
-window.bodgePrice = (layout, keycaps, switchId, tiles) => {
+const bodgeCents = n => Math.round(n * 100 + 1e-7) / 100;
+/** What one switch costs the customer, in whole cents. */
+window.bodgeEach = s => bodgeCents(window.bodgePerSwitch(s) * (1 + window.BODGE.build.margin));
+/** at: when the order was sent, to use the price list of that moment. Left out: today's. */
+window.bodgePrice = (layout, keycaps, switchId, tiles, at) => {
   if (keycaps === "none" || keycaps === false || !keycaps) keycaps = "none"; else keycaps = "printed";   // older saved builds used other names
-  const P = window.BODGE.build, U = 19.05, r2 = n => Math.round(n * 100) / 100, up = n => n * (1 + P.margin);
+  const P = { knobPins: 3, ...window.BODGE.build, ...(at ? window.BODGE.build.was.find(([until]) => new Date(at) < new Date(until))?.[1] : null) }, U = 19.05, r2 = bodgeCents, up = n => n * (1 + P.margin);
   const keys = layout.filter(i => i.t === "k"), k = keys.length, e = layout.filter(i => i.t === "e").length;
-  if (!k && !e) return { k, e, base: 0, switches: 0, knobs: 0, caps: 0, total: 0, cost: 0 };
+  if (!k && !e) return { k, e, base: 0, boards: 0, controller: 0, switches: 0, knobs: 0, caps: 0, total: 0, again: 0, cost: 0 };
   const W = Math.max(...layout.map(i => i.x + (i.w || 1))) - Math.min(...layout.map(i => i.x));
   const H = Math.max(...layout.map(i => i.y + (i.h || 1))) - Math.min(...layout.map(i => i.y));
-  const bw = W * U + 2 * P.pcbMargin, bh = H * U + 2 * P.pcbMargin, area = (bw * bh) / 100;   // mm, mm, cm2
+  const bw = W * U + 2 * P.pcbMargin, bh = H * U + 2 * P.pcbMargin, area = (bw * bh) / 100, stock = !!(tiles && tiles.length);   // mm, mm, cm2
   let pcb, ship, diodes;
-  if (tiles && tiles.length) {
+  if (stock) {
     // Built from stocked tiles: each tile's share of its 5-board order, plus its share of one shipment (by weight),
     // plus one shipment's fixed part split over the 5 builds a batch makes, plus a wire per tile.
     const T = window.BODGE_TILES, n = P.tileBatch;
     const all = ["P", ...tiles].map(id => T.tiles.find(t => t.id === id));
     if (all.some(t => !t)) throw Error("unknown tile");
     const tArea = all.reduce((s, t) => s + (t.mm[0] * t.mm[1]) / 100, 0);
-    pcb = all.length * P.tileBoard / n + tiles.length * P.tileLink;
+    pcb = (P.tileFirst + (all.length - 1) * P.tileBoard) / n + tiles.length * P.tileLink;
     ship = (P.shipBase + P.kgBase * P.shipPerKg) / n + tArea * P.kgPerCm2 * P.shipPerKg / n;
     diodes = (k + 3 * e) * P.diode;
   } else {
     const small = bw <= P.pcbSmallMax && bh <= P.pcbSmallMax;
     pcb = small ? P.pcbSmall : P.pcbFixed + area * P.pcbPerCm2;
     ship = small ? P.shipSmall : P.shipBase + (P.kgBase + area * P.kgPerCm2) * P.shipPerKg;
-    diodes = k + 2 * e > P.directPins ? k * P.diode : 0;
+    diodes = k + P.knobPins * e > P.directPins ? k * P.diode : 0;
   }
-  const sw = window.bodgeSwitch(switchId);
+  const sw = window.bodgeSwitch(switchId), stabs = keys.filter(i => Math.max(i.w || 1, i.h || 1) >= 2).length * P.stab;
   const swCost = keys.reduce((s, i) => s + window.bodgePerSwitch(window.bodgeSwitch(i.sw || switchId)), 0);
   const mixed = keys.some(i => i.sw && i.sw !== sw.id);
-  const base = r2(up(pcb + ship + P.controller + diodes)), switches = r2(up(swCost)), knobs = r2(up(e * P.encoder)), caps = 0;
-  return { k, e, sw, mixed, keycaps, base, switches, knobs, caps, total: r2(base + switches + knobs), cost: r2(pcb + ship + P.controller + diodes + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
+  const controller = r2(up(P.controller)), base = r2(up(pcb + ship + P.controller + diodes + stabs)), boards = r2(base - controller), caps = 0;
+  const switches = P.whole ? r2(keys.reduce((s, i) => s + window.bodgeEach(window.bodgeSwitch(i.sw || switchId)), 0)) : r2(up(swCost)), knobs = r2(up(e * P.encoder)), total = r2(base + switches + knobs);
+  const again = stock || !P.copies ? total : r2(total - r2(up(pcb + ship)));   // one more of the same
+  return { k, e, sw, mixed, stock, keycaps, base, boards, controller, switches, knobs, caps, total, again, batch: P.tileBatch, cost: r2(pcb + ship + P.controller + diodes + stabs + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, stabs, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
+};
+/** qty of one build: `sum` is for all of them. */
+window.bodgeLine = (b, qty, at) => { const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at), sets = Math.ceil(qty / (pr.batch || 5)); const cost = pr.parts ? pr.cost * qty - (pr.stock ? 0 : (qty - sets) * (pr.parts.pcb + pr.parts.ship)) : 0; return { ...pr, sum: bodgeCents(sets * pr.total + (qty - sets) * pr.again), costs: bodgeCents(cost) }; };
+/** What the customer pays: the discount comes off the things, not the shipping. */
+window.bodgeBill = (goods, percent, ship) => bodgeCents(bodgeCents(goods * (100 - (percent || 0)) / 100) + (ship || 0));
+
+/** The time to look an order's price up at. Shipping and the Dec 26 prices went live together, so the shipping line, not the clock, says which list an order from around then used. */
+window.bodgeWhen = o => { const t = +new Date(o.at || Date.now()), split = +new Date(window.BODGE.build.was[2][0]); return new Date(o.items.some(i => window.bodgeIsShip(i?.key)) ? Math.max(t, split) : Math.min(t, split - 1)); };
+
+// Which stocked tiles make exactly this shape? A "Build anything" board that matches gets the standard price, and a tile order must match what it says it is.
+const bodgeShape = L => { const x = Math.min(...L.map(i => i.x)), y = Math.min(...L.map(i => i.y)), f = n => Math.round(n * 100); return L.map(i => [i.t, f(i.x - x), f(i.y - y), f(i.w), f(i.h)].join()).sort().join(" "); };
+let bodgeShapes = null;
+window.bodgeTilesFor = layout => {
+  if (!layout.length) return null; const T = window.BODGE_TILES, tile = id => T.tiles.find(t => t.id === id);
+  if (!bodgeShapes) {
+    bodgeShapes = new Map(); const put = (ids, at) => { const s = bodgeShape(ids.flatMap((id, n) => tile(id).keys.map(q => ({ t: q.encoder ? "e" : "k", x: at[n][0] + q.x, y: at[n][1] + q.y, w: q.w, h: q.h })))); if (!bodgeShapes.has(s)) bodgeShapes.set(s, ids); };
+    for (const c of T.combos) put(c.parts.map(p => p.tile), c.parts.map(p => p.at));
+    for (let n = 1, some = [[]]; n <= T.macro.max; n++) { some = some.flatMap(l => T.macro.tiles.map(id => [...l, id])); for (const ids of some) { let x = 0; put(ids, ids.map(id => { const at = [x, 0]; x += tile(id).w + T.macro.gap; return at; })); } }
+  }
+  return bodgeShapes.get(bodgeShape(layout)) || null;
+};
+/** Do these tiles really make this layout? */
+window.bodgeTilesFit = (tiles, layout) => { const real = window.bodgeTilesFor(layout); return !!real && (real.join() === tiles.join() || window.bodgePrice(layout, "none", null, real).total === window.bodgePrice(layout, "none", null, tiles).total); };
+/** One line that says what a build is. */
+window.bodgeName = b => {
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined), own = b.layout.filter(i => i.txt != null).length;
+  return `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} key${pr.k === 1 ? "" : "s"}${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}${pr.keycaps !== "none" && own ? `, ${own} ${b.tiles ? "custom " : ""}key label${own > 1 ? "s" : ""}` : ""}`;
 };

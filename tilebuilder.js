@@ -1,6 +1,6 @@
 // Tile picker: keyboards and macropads built only from the stocked tiles in tiles.js, so every build can be made.
 // #builder-keyboard-<size>: each size is a fixed set of tiles. #builder-macropad-<K-E-A>: 1 to 3 small tiles.
-const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild } = window.BodgeBoard;
+const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, keySwitches, keyText, nextKey, swColor, shipNote, addBuild } = window.BodgeBoard;
 const $ = id => document.getElementById(id), isKeyboard = location.hash.includes("keyboard");
 const NAMES = { K: "3×3", E: "Knob", A: "Arrows", G: "Numpad", N: "Nav cluster", F: "Function strip" };
 const asked = location.hash.split("-").slice(2);
@@ -17,7 +17,8 @@ function render() {
   $("canvas").classList.toggle("xray", $("xray").checked);
   const pr = window.bodgePrice(L, $("caps").value, main, ps.map(p => p.tile));
   count($("price"), pr.total);
-  $("breakdown").textContent = `${money(pr.base)} boards and controller, ${money(pr.switches)} for ${pr.k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${pr.e ? `, ${money(pr.knobs)} for the knob${pr.e > 1 ? "s" : ""}` : ""}.`;
+  $("breakdown").textContent = `${money(pr.boards)} circuit board${ps.length > 1 ? "s" : ""}, ${money(pr.controller)} controller, ${money(pr.switches)} for ${pr.k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${pr.e ? `, ${money(pr.knobs)} for the knob${pr.e > 1 ? "s" : ""}` : ""}.`;
+  shipNote(L); $("match").textContent = "";
   $("tiles").textContent = `${L.length} ${pr.e ? "keys and knobs" : "keys"}, made from ${ps.length} stocked board${ps.length > 1 ? "s" : ""} and a controller.`;
   showText();
   const k = L[sel], can = k && k.t === "k";

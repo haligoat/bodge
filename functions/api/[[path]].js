@@ -1,6 +1,12 @@
 // The account server: a Cloudflare Pages Function with a D1 database bound as DB. Everything under /api/ lands here.
 // Passwords never arrive: the browser sends a key made from the password (see account.js), and only a salted hash of that is kept.
 // The shop's own account is the one row with admin = 1. Nothing here can set that: it is put in the database by hand (accounts/owner.mjs).
+// The same price list and shipping rates the pages use, so the server can check every total itself. shim.js must stay first.
+import "../../shim.js";
+import "../../tiles.js";
+import "../../config.js";
+import "../../shipping.js";
+
 // Google sign-in: paste the client ID here (it is public, it ends in .apps.googleusercontent.com). Empty: the Google button stays hidden.
 const GOOGLE = "";
 const DAY = 864e5, YEAR = 365 * DAY, COOKIE = "__Host-bodge";
@@ -59,13 +65,23 @@ function boardOf(b) {
   });
   return { ...(b.name ? { name: text(b.name, 80) } : {}), keycaps: short(b.keycaps) || "none", switch: short(b.switch), ...(tiles ? { tiles } : {}), layout };
 }
-function itemsOf(l) {
-  if (!Array.isArray(l) || !l.length || l.length > 30) throw new Stop(400, "bad-order");
-  return l.map(i => {
-    const key = text(i?.key, 80), name = text(i?.name, 300); if (!key || !name || !Number.isInteger(i.qty)) throw new Stop(400, "bad-order");
-    return { key, qty: between(i.qty, 1, 999), name, price: between(i.price, 0, 1e5), ...(i.build ? { build: boardOf(i.build) } : {}) };
+/** Checks a cart against our own prices. The browser's prices only have to match: if they don't, its page is out of date (or someone edited it). */
+function cartOf(l, total, address) {
+  if (!Array.isArray(l) || !l.length || l.length > 31) throw new Stop(400, "bad-order");
+  const near = (a, b) => typeof a === "number" && Math.abs(a - b) < .001, changed = new Stop(409, "price-changed"), builds = [], keys = l.map(i => text(i?.key, 80));
+  const items = l.filter((i, n) => !window.bodgeIsShip(keys[n])).map(i => {
+    const key = text(i?.key, 80), qty = i?.qty; if (!key.startsWith("build:") || !Number.isInteger(qty) || !i.build) throw new Stop(400, "bad-order"); between(qty, 1, 99);
+    const build = boardOf(i.build); if (build.tiles && !window.bodgeTilesFit(build.tiles, build.layout)) throw new Stop(400, "bad-order");
+    const line = window.bodgeLine(build, qty); if (!near(i.price, line.total) || (qty > 1 && !near(i.sum ?? i.price * qty, line.sum))) throw changed;
+    builds.push({ layout: build.layout, qty }); return { key, qty, name: window.bodgeName(build), price: line.total, ...(Math.abs(line.sum - line.total * qty) > .001 ? { sum: line.sum } : {}), build };
   });
+  const ships = l.filter((i, n) => window.bodgeIsShip(keys[n])); if (!items.length) throw new Stop(400, "bad-order"); if (ships.length !== 1) throw changed;
+  const [, id, zip] = ships[0].key.split(":"), way = window.bodgeShip(zip, builds)?.options.find(o => o.id === id); if (!way || (id !== "local" && !address.includes(zip))) throw new Stop(400, "bad-address");
+  const goods = items.reduce((s, i) => s + (i.sum ?? i.price * i.qty), 0); if (!near(ships[0].price, way.price) || !near(total, Math.round((goods + way.price) * 100) / 100)) throw changed;
+  return [...items, { key: way.key, qty: 1, name: `${way.name}${id === "local" ? "" : " to " + zip}`, price: way.price }];
 }
+/** What the customer pays in the end. Older orders have no shipping line: it was added by email. */
+const billOf = o => { const ship = o.items.find(i => window.bodgeIsShip(i?.key))?.price; return { ship: ship ?? null, bill: window.bodgeBill(o.total - (ship || 0), o.discount, ship) }; };
 
 // ---------- Google ----------
 let certs = { at: 0, keys: [] };
@@ -163,7 +179,7 @@ export async function onRequest({ request, env }) {
       const u = await q(`SELECT u.*, (SELECT COUNT(*) FROM users f WHERE f.ref = u.code AND f.${REAL}) AS friends, (SELECT COUNT(*) FROM orders o WHERE o.user = u.id AND ${SPENT}) AS used FROM users u WHERE u.id = ?`, id).first();
       const { results } = await q("SELECT id, at, name, address, total, items, discount, status, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders WHERE user = ? ORDER BY at DESC LIMIT 30", id).all();
       return { user: { name: u.name, email: u.email, code: u.code, shared: !!u.shared, admin: !!u.admin, friends: u.friends, reward: u.friends > 0 && !u.used }, last: results[0] ? { name: results[0].name, address: results[0].address } : null,
-        orders: results.map(o => ({ id: o.id, at: o.at, total: o.total, discount: o.discount, promo: o.promo, status: o.status, items: JSON.parse(o.items).map(i => ({ name: i.name, qty: i.qty })) })) };
+        orders: results.map(o => { const items = JSON.parse(o.items).filter(Boolean); return { id: o.id, at: o.at, total: o.total, ...billOf({ ...o, items }), discount: o.discount, promo: o.promo, status: o.status, way: items.find(i => window.bodgeIsShip(i?.key))?.name || null, items: items.filter(i => !window.bodgeIsShip(i?.key)).map(i => ({ name: i.name, qty: i.qty })) }; }) };
     };
 
     /** The percent a code gives this customer, or a refusal saying why not. */
@@ -243,8 +259,9 @@ export async function onRequest({ request, env }) {
 
       case "POST order": {
         if (!user().shared) throw new Stop(403, "share-first");
-        const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100, items = JSON.stringify(itemsOf(body.items));
+        const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100;
         if (!name || !address || typeof body.total !== "number" || !(total >= 0 && total < 1e6)) throw new Stop(400, "bad-order");
+        const items = JSON.stringify(cartOf(body.items, total, address));
         // Sent twice, by a double tap or a lost connection: the first one counts.
         const twin = await q("SELECT id, at FROM orders WHERE user = ? AND at > ? AND items = ? AND address = ? AND notes = ? AND total = ? AND status <> 'cancelled' AND COALESCE((SELECT code FROM uses WHERE ord = orders.id), '') = ?", me.id, now - 10 * 6e4, items, address, notes, total, tidy(body.promo)).first();
         if (twin) return reply({ ...(await who(me.id)), id: twin.id, at: new Date(twin.at).toISOString(), again: true });

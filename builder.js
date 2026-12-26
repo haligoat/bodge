@@ -1,4 +1,4 @@
-const { P, money, count, switchPicker, keySwitches, keyText, nextKey, swColor, addBuild } = window.BodgeBoard;
+const { P, money, count, switchPicker, keySwitches, keyText, nextKey, swColor, shipNote, SHORT, layoutOf, macroParts, addBuild } = window.BodgeBoard;
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
@@ -13,31 +13,13 @@ function rows(spec, x0 = 0, y0 = 0) {
   spec.forEach((r, ry) => { let x = x0; for (const w of r) { if (w > 0) out.push({ t: "k", x, y: y0 + ry, w, h: 1 }); x += Math.abs(w); } });
   return out;
 }
-const main60 = [
-  [...ones(13), 2],
-  [1.5, ...ones(12), 1.5],
-  [1.75, ...ones(11), 2.25],
-  [2.25, ...ones(10), 2.75],
-  [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25],
-];
-const fRow = [1, -1, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.25, 1, 1, 1];
-function tkl() {
-  const nav = [[-0.25, 1, 1, 1], [-0.25, 1, 1, 1], [], [-1.25, 1], [-0.25, 1, 1, 1]];
-  return [...rows([fRow]), ...rows(main60.map((r, i) => [...r, ...nav[i]]), 0, 1.25)];
-}
+/** A size we stock boards for, drawn exactly as those boards are, so it gets the standard price until a key is moved. */
+const stocked = parts => () => layoutOf(parts).map(({ t, x, y, w, h }) => ({ t, x, y, w, h }));
 const PRESETS = {
-  "3×3 + knob": () => [...rows([ones(3), ones(3), ones(3)], 0, 0), { t: "e", x: 3.25, y: 0, w: 1, h: 1 }],
+  "3×3 + knob": stocked(macroParts(["K", "E"])),
   "4×4 + 2 knobs": () => [...rows([ones(4), ones(4), ones(4), ones(4)]), { t: "e", x: 4.25, y: 0, w: 1, h: 1 }, { t: "e", x: 4.25, y: 1.25, w: 1, h: 1 }],
   "40%": () => rows([ones(12), ones(12), ones(12), [...ones(5), 2, ...ones(5)]]),
-  "60%": () => rows(main60),
-  "80% (TKL)": tkl,
-  "100%": () => {
-    const it = tkl(), y = 1.25, nx = 18.5;
-    it.push(...rows([ones(4), ones(3), ones(3), ones(3)], nx, y));
-    it.push({ t: "k", x: nx + 3, y: y + 1, w: 1, h: 2 }, { t: "k", x: nx + 3, y: y + 3, w: 1, h: 2 });
-    it.push({ t: "k", x: nx, y: y + 4, w: 2, h: 1 }, { t: "k", x: nx + 2, y: y + 4, w: 1, h: 1 });
-    return it;
-  },
+  ...Object.fromEntries(window.BODGE_TILES.combos.map(c => [SHORT[c.id], stocked(c.parts)])),
 };
 for (const name of Object.keys(PRESETS)) {
   const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = name;
@@ -82,9 +64,11 @@ function render() {
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
-  const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
+  const tiles = window.bodgeTilesFor(items), one = window.bodgePrice(items, $("caps").value, $("sw").value), pr = tiles ? window.bodgePrice(items, $("caps").value, $("sw").value, tiles) : one, k = pr.k, e = pr.e;
   count($("price"), pr.total);
-  $("breakdown").textContent = `${money(pr.base)} circuit board and controller, ${money(pr.switches)} for ${k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
+  $("breakdown").textContent = !(k + e) ? "" : `${money(pr.boards)} circuit board, ${money(pr.controller)} controller${k ? `, ${money(pr.switches)} for ${k} ${pr.mixed ? "mixed switches" : `${pr.sw.name} switch${k === 1 ? "" : "es"}`}` : ""}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
+  $("match").textContent = tiles ? `Standard ${sizeName(tiles)} price. Move a key and it becomes a one-off, about ${money(one.total)}.` : k + e && one.again < one.total ? `Boards come in fives, so each extra copy is only ${money(one.again)}.` : "";
+  shipNote(items);
   syncKeySw(); showText();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
@@ -141,8 +125,13 @@ $("rotate").onclick = () => { if (sel >= 0 && items[sel].t === "k") { const it =
 $("clear").onclick = () => { items = []; sel = -1; render(); };
 canvas.addEventListener("pointerdown", e => { if (e.target === canvas) { sel = -1; render(); } });
 
+// A shape we already stock boards for is sold as that, at that price.
+const comboOf = tiles => window.BODGE_TILES.combos.find(c => c.parts.map(p => p.tile).join() === tiles.join()), sizeName = tiles => SHORT[comboOf(tiles)?.id] || "macropad";
+function tileName(tiles) { const c = comboOf(tiles); return c ? c.name + " keyboard" : "macropad"; }
+function stock(l) { const tiles = window.bodgeTilesFor(l); return tiles ? { tiles, name: tileName(tiles).replace(/^m/, "M") } : {}; }
+
 // ---------- add to cart ----------
-$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw, txt }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt?.trim() ? { txt: txt.trim() } : {}) })) });
+$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, ...stock(items), layout: items.map(({ t, x, y, w, h, sw, txt }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt?.trim() ? { txt: txt.trim() } : {}) })) });
 
 for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v[0].toUpperCase() + v.slice(1), k));
 $("caps").value = "printed";

@@ -3,7 +3,7 @@
     "id": "keyboard",
     "name": "Keyboard",
     "description": "60%, 60% with arrows, TKL or full size. Every size is made from the same stocked boards, so it costs about half a one-off.",
-    "price": 30,
+    "price": 34,
     "builder": "keyboard",
     "tiles": "60",
     "inStock": true,

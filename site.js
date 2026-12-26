@@ -37,7 +37,7 @@ const homeView = () => `${header(true)}
 <section class="money" aria-labelledby="moneyTitle">
   <div class="side"><h2 id="moneyTitle"></h2>
   <p>Each dot is 25¢ of the price. The case and keycaps are free because we print them ourselves.</p>
-  <p class="note">Shipping to you isn’t included. We work it out and email you the final total before anything is made.</p></div>
+  <p class="note">Shipping isn’t in this price. Near Cupertino, we meet up for free. Everywhere else in the US, you see the exact shipping cost in your cart.</p></div>
   <dl id="bars"></dl>
 </section>
 
@@ -58,15 +58,16 @@ const homeView = () => `${header(true)}
 <section class="how" id="how">
   <h2>From click to keyboard</h2>
   <ol><li><h3>You design it</h3><p>Pick a size or drag your own, then choose the switches. The price is always on screen.</p></li>
-  <li><h3>We confirm it</h3><p>You get an email with the final total, shipping and every detail. Nothing is made and nothing is charged until you say yes.</p></li>
-  <li><h3>We build it</h3><p>Boards soldered, case and keycaps printed, every key tested, then it ships with tracking.</p></li></ol>
+  <li><h3>We confirm it</h3><p>Type your ZIP code in the cart to see the full total, then send it. We email you to check every detail. Nothing is made and nothing is charged until you say yes.</p></li>
+  <li><h3>We build it</h3><p>Boards soldered, case and keycaps printed, every key tested. Then it ships with tracking, or we hand it to you near Cupertino.</p></li></ol>
 </section>
 
 <section class="faq" id="questions">
   <h2>Questions</h2>
   <div>
   <details open><summary>What do I need to order?</summary><p>An account and one share. Send your link to a friend and ordering unlocks. When a friend makes an account with it, you get 10% off one order.</p></details>
-  <details><summary>How do I pay?</summary><p>By email, after we confirm your order and total. This site never asks for card details.</p></details>
+  <details><summary>How much is shipping?</summary><p>Within 10 miles of Cupertino, nothing: we meet up at a public place. Anywhere else in the US, type your ZIP code in the cart and pick USPS Ground Advantage or Priority Mail. A macropad starts at <span id="shipSmall"></span> and a 60% keyboard at <span id="shipBig"></span>. That covers the postage and the box.</p></details>
+  <details><summary>How do I pay?</summary><p>By email, after we confirm your order. This site never asks for card details.</p></details>
   <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
   <details><summary>How does it plug in?</summary><p>It has a USB-C port. Use a USB-A to USB-C cable: some USB-C to USB-C cables may not work. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
   <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="#terms">terms</a>.</p></details>
@@ -78,18 +79,28 @@ ${footer()}
 <aside id="cart" class="cart" aria-label="Cart" inert>
   <div class="cart-head"><h2>Your cart</h2><button id="closeCart" class="x" aria-label="Close cart">×</button></div>
   <div id="cartItems"></div>
-  <p class="total" id="cartTotalRow"><span>Total before shipping</span><strong id="cartTotal">$0.00</strong></p>
+  <section id="delivery" class="delivery" aria-labelledby="deliveryTitle" hidden>
+    <h3 id="deliveryTitle">Getting it to you</h3>
+    <label>ZIP code<input id="zip" inputmode="numeric" autocomplete="postal-code" placeholder="95014"></label>
+    <p id="zipMsg" class="msg bad" role="status"></p>
+    <div id="ways" role="radiogroup" aria-labelledby="deliveryTitle"></div>
+  </section>
+  <dl id="cartTotals" class="totals" aria-live="polite" hidden></dl>
   <div id="account" class="account"></div>
   <form id="orderForm" hidden>
     <h3>Send your order</h3>
     <label>Name<input id="oName" name="name" autocomplete="name" required></label>
-    <label>Shipping address<textarea id="oAddr" name="address" rows="3" autocomplete="street-address" required></textarea></label>
+    <fieldset id="addrBox" class="addr" hidden disabled>
+      <legend class="sr">Shipping address</legend>
+      <label>Street address<input id="oStreet" name="street" autocomplete="street-address" maxlength="160" placeholder="Include the apartment or unit" required></label>
+      <div class="pair"><label>City<input id="oCity" name="city" autocomplete="address-level2" maxlength="80" required></label><p id="oArea"></p></div>
+    </fieldset>
     <label>Anything we should know? <textarea id="oNotes" name="notes" placeholder="Case color, key labels…" rows="2"></textarea></label>
     <label for="oCode">Discount code</label>
     <div class="code"><input id="oCode" name="promo" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="If you have one"><button id="oApply" class="btn line-btn" type="button">Apply</button></div>
     <p id="codeMsg" class="msg" role="status"></p>
     <button class="btn big" type="submit">Send order</button>
-    <p class="note">You don’t pay now. We email you the final total first.</p>
+    <p class="note">You don’t pay now. We email you to confirm everything first.</p>
     <p class="note">By sending this you agree to our <a href="#terms" target="_blank">Terms</a> and <a href="#returns" target="_blank">Shipping and returns</a>. Under 18? Get a parent or guardian’s OK first.</p>
     <p id="orderMsg" class="msg" role="status"></p>
   </form>
@@ -102,7 +113,7 @@ const panel = `<aside class="panel">
   <h2>Switches</h2><select id="sw" hidden></select><div id="swPick"></div>
   <label class="field" id="oneKey"><span id="oneKeyName">Click a key to change just that switch</span><select id="keysw" disabled></select></label>
   <label class="field"><span>Keycaps</span><select id="caps"></select></label>
-  <div class="buy"><div><strong id="price">$0.00</strong><span class="note">before shipping</span></div><button class="btn big" id="add">Add to cart</button><p class="note" id="breakdown"></p><p class="note" id="swmix"></p></div>
+  <div class="buy"><strong id="price">$0.00</strong><button class="btn big" id="add">Add to cart</button><p class="note" id="shipNote"></p><p class="note" id="breakdown"></p><p class="note good" id="match"></p><p class="note" id="swmix"></p></div>
 </aside>`;
 
 const tilesView = () => `${header()}
@@ -126,7 +137,7 @@ const builderView = () => `${header()}
 
 // ---------- legal pages ----------
 // These describe what the site really does. If the site starts keeping or sending something new, change privacyView too.
-const UPDATED = "December 25, 2026";
+const UPDATED = "December 26, 2026";
 const legal = (title, body) => () => `${header()}
 <main class="legal">
   <h1>${title}</h1>
@@ -148,10 +159,10 @@ const termsView = legal("Terms of Service", `${dated}
   <p>One account per person. Give us a real email address and keep your password to yourself. We may refuse or remove extra accounts made with email aliases, accounts made by bots, and accounts used to misuse discounts or the site.</p>
 
   <h2>4. Orders</h2>
-  <p>Sending an order through the site is a request. It is confirmed only when we reply by email with the final total and payment details and you accept. We may decline or change an order before then, for example if a part is out of stock or a price on the site was wrong.</p>
+  <p>Sending an order through the site is a request. It is confirmed only when we reply by email with payment details and you accept. We may decline or change an order before then, for example if a part is out of stock or a price on the site was wrong.</p>
 
   <h2>5. Prices and payment</h2>
-  <p>Prices are in US dollars and do not include shipping. Any sales tax we have to collect is added to the final total. Prices may change, but not for an order we have already confirmed. Payment is arranged by email. We do not take card details on this website.</p>
+  <p>Prices are in US dollars. Shipping is a separate line in your cart, and we ship only within the United States. Any sales tax we have to collect is added to the final total. Prices may change, but not for an order we have already confirmed. Payment is arranged by email. We do not take card details on this website.</p>
 
   <h2>6. Discounts</h2>
   <p>When a friend makes an account with your link, you get 10% off one order, once per account. Discount codes work once per customer and may have an end date or a limited number of uses. Only one discount applies to an order, and discounts have no cash value.</p>
@@ -185,7 +196,7 @@ const privacyView = legal("Privacy Policy", `${dated}
   <ul>
     <li><strong>Account:</strong> your name, email address, your share link code, whose link you joined with, and when you joined and last visited.</li>
     <li><strong>Password:</strong> never the password itself. Your browser turns it into a scrambled key, and we keep only a scrambled copy of that.</li>
-    <li><strong>Orders:</strong> the name and shipping address you give, your notes, what you ordered (including any words you put on keys), the price and any discount.</li>
+    <li><strong>Orders:</strong> the name and shipping address you give (only a ZIP code if we meet up), your notes, what you ordered (including any words you put on keys), how you want to get it, the price and any discount.</li>
     <li><strong>Messages:</strong> your email address and what you write when you contact us or ask for password help.</li>
     <li><strong>Bot checks:</strong> your network (IP) address, how quickly the sign-up form was filled in, and how many taps, clicks and key presses were made (not which keys). We also look up whether your email’s domain can receive mail.</li>
     <li><strong>Visits:</strong> Cloudflare counts visits and page speed for us. That includes the page, your browser type, country, and the site you came from.</li>
@@ -200,15 +211,16 @@ const privacyView = legal("Privacy Policy", `${dated}
   <ul>
     <li><strong>Cloudflare</strong> hosts the website, accounts and orders, and counts visits.</li>
     <li><strong>Formspree</strong> emails sign-ups, orders and messages to us.</li>
+    <li><strong>GitHub</strong> keeps a private backup of accounts and orders. Only we can open it.</li>
     <li><strong>Google</strong> supplies the site’s font, so it receives your network address when a page loads. It also handles Google sign-in if you use it.</li>
     <li><strong>Our email provider</strong> holds the emails we send each other.</li>
-    <li><strong>The shipping company</strong> gets your name and address so your order can reach you.</li>
+    <li><strong>USPS,</strong> and the label service we buy postage from, get your name and address if we ship your order.</li>
     <li><strong>The payment service</strong> you choose handles your payment under its own privacy policy.</li>
   </ul>
   <p>We may also share information if the law requires it. We do not sell it or share it for advertising. A friend whose link you used can see that someone joined, but not who.</p>
 
   <h2>4. Cookies and browser storage</h2>
-  <p>We set one cookie, which keeps you signed in for up to a year after your last visit. Signing out removes it. Your browser also remembers your cart, your designs, the link you came from, and basic account details so pages load faster. You can clear these in your browser settings. We do not use advertising cookies.</p>
+  <p>We set one cookie, which keeps you signed in for up to a year after your last visit. Signing out removes it. Your browser also remembers your cart, your designs, your ZIP code, the link you came from, and basic account details so pages load faster. You can clear these in your browser settings. We do not use advertising cookies.</p>
 
   <h2>5. How long we keep it</h2>
   <ul>
@@ -240,7 +252,9 @@ const privacyView = legal("Privacy Policy", `${dated}
 
 const returnsView = legal("Shipping and returns", `${dated}
   <h2>Shipping</h2>
-  <p>Shipping is not included in the prices on the site. We email you the shipping cost and an expected ship date before you pay. Everything is made to order, so it takes time to build.</p>
+  <p>We ship anywhere in the United States with USPS. Type your ZIP code in the cart to see what it costs: that price covers the postage and the box. If it has to change, we tell you before you pay. Delivery times are USPS estimates, and start when we ship.</p>
+  <p>If your ZIP code is within 10 miles of Cupertino, California, you can meet us for free instead. We agree on a time and a public place by email.</p>
+  <p>Everything is made to order, so it takes time to build. We email you an expected date before you pay.</p>
   <p>If we cannot ship by the date we gave you, or within 30 days of payment if we gave no date, we will email you a new date. You can then wait, or cancel for a full refund.</p>
   <p>Please check your address carefully. If a package is lost or arrives damaged, <a href="#contact">contact us</a> and we will sort it out.</p>
 
@@ -268,7 +282,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=9", "app.js?v=safe1"], builder: ["account.js?v=9", "builder.js?v=safe1"], tiles: ["account.js?v=9", "tilebuilder.js?v=txt1"], terms: ["account.js?v=9"] };
+const pageScripts = { home: ["account.js?v=10", "app.js?v=ship1"], builder: ["account.js?v=10", "builder.js?v=ship1"], tiles: ["account.js?v=10", "tilebuilder.js?v=ship1"], terms: ["account.js?v=10"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];
