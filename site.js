@@ -211,6 +211,7 @@ const privacyView = legal("Privacy Policy", `${dated}
   <ul>
     <li><strong>Cloudflare</strong> hosts the website, accounts and orders, and counts visits.</li>
     <li><strong>Formspree</strong> emails sign-ups, orders and messages to us.</li>
+    <li><strong>Discord</strong> shows our team that an order or sign-up came in: what was ordered, how it is delivered, the price and the order number, not your name, email or address.</li>
     <li><strong>GitHub</strong> keeps a private backup of accounts and orders. Only we can open it.</li>
     <li><strong>Google</strong> supplies the site’s font, so it receives your network address when a page loads. It also handles Google sign-in if you use it.</li>
     <li><strong>Our email provider</strong> holds the emails we send each other.</li>
