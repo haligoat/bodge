@@ -185,9 +185,11 @@ export async function onRequest(ctx) {
     const joined = () => tell("New sign-up", GREY, async () => [`${(await q(`SELECT COUNT(*) AS n FROM users WHERE admin = 0 AND ${REAL}`).first()).n} customers so far`]);
     /** Whose turn it is to buy the parts: the people in DISCORD_BUYERS (Discord user IDs, separated by commas) take turns. The count sits in the keys table, in one step, so two orders at once don't get the same person. */
     const have = async () => haveOf((await q("SELECT name FROM keys WHERE name LIKE 'have:%'").all()).results);
-    const buyer = async () => {
+    const buyer = async order => {
       const ids = (env.DISCORD_BUYERS || "").split(",").map(x => x.trim()).filter(x => /^\d{15,21}$/.test(x)); if (!ids.length) return null;
-      const { used } = await q("INSERT INTO keys (name, hash, created, used) VALUES ('buyer', '', ?, 1) ON CONFLICT (name) DO UPDATE SET used = used + 1 RETURNING used", now).first(); return ids[(used - 1) % ids.length];
+      const { used } = await q("INSERT INTO keys (name, hash, created, used) VALUES ('buyer', '', ?, 1) ON CONFLICT (name) DO UPDATE SET used = used + 1 RETURNING used", now).first(), id = ids[(used - 1) % ids.length];
+      // Kept as a "to:<order>" row, so that person's Mac can find the orders that are theirs (order-link/mine.mjs).
+      await q("INSERT INTO keys (name, hash, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", "to:" + order, id, now).run().catch(e => console.error("Buyer not saved: " + e.name)); return id;
     };
     let body = {};
     if (request.method === "POST") {
@@ -323,16 +325,18 @@ export async function onRequest(ctx) {
           WHERE ?11 = '' OR EXISTS (SELECT 1 FROM uses WHERE ord = ?1)`,
           id, me.id, me.code, me.email, now, name, address, notes, total, items, promo)]);
         if (promo && !await q("SELECT 1 AS y FROM orders WHERE id = ?", id).first()) throw new Stop(400, "code-gone");
-        tell("New order", RED, async () => { const o = { id, at: now, total, discount: (await q("SELECT discount FROM orders WHERE id = ?", id).first()).discount, items: JSON.parse(items) }; return [...orderLines(o), ...buyLines(o)]; }, buyer);
+        tell("New order", RED, async () => { const o = { id, at: now, total, discount: (await q("SELECT discount FROM orders WHERE id = ?", id).first()).discount, items: JSON.parse(items) }; return [...orderLines(o), ...buyLines(o)]; }, () => buyer(id));
         return reply({ ...(await who(me.id)), id, at: new Date(now).toISOString() });
       }
 
       // ---------- backups ----------
       // Everything except passwords and sign-ins, for the owner or the Mac's daily backup (backup/backup.mjs). The key can only read.
-      case "GET backup": {
+      // "turns" says who each order was given to and nothing about the customer. "orders" is the same copy as "backup", without counting as today's backup.
+      case "GET backup": case "GET orders": case "GET turns": {
         await limit("backup:" + net, 30, 60); const key = (request.headers.get("authorization") || "").match(/^Bearer ([0-9a-f]{64})$/)?.[1];
         const k = key && await q("SELECT hash FROM keys WHERE name = 'backup'").first(); if (!k || !same(await sha(key), k.hash)) throw new Stop(401, "bad-key");
-        await q("UPDATE keys SET used = ? WHERE name = 'backup'", now).run(); return reply(await copy());
+        if (route === "GET turns") return reply({ turns: (await q("SELECT o.id, o.at, o.status, k.hash AS who FROM keys k JOIN orders o ON k.name = 'to:' || o.id ORDER BY o.at DESC LIMIT 500").all()).results });
+        if (route === "GET backup") await q("UPDATE keys SET used = ? WHERE name = 'backup'", now).run(); return reply(await copy());
       }
       case "GET admin/backup": admin(); return reply(await copy());
       case "POST admin/backup-key": { admin(); const t = random(32); await q("INSERT INTO keys (name, hash, created) VALUES ('backup', ?1, ?2) ON CONFLICT (name) DO UPDATE SET hash = ?1, created = ?2, used = 0", await sha(t), now).run(); return reply({ key: t }); }
