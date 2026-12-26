@@ -1,5 +1,5 @@
 const cfg = window.BODGE || {};
-const fmt = n => new Intl.NumberFormat(undefined, { style: "currency", currency: cfg.currency || "USD" }).format(n);
+const fmt = n => new Intl.NumberFormat("en-US", { style: "currency", currency: cfg.currency || "USD" }).format(n);
 const $ = id => document.getElementById(id);
 let products = [];
 let cart = {};
@@ -11,17 +11,11 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const builds = () => { try { return JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); } catch { return {}; } };
 function buildInfo(b) {
   const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles);
-  return { name: `${b.tiles ? (b.name || "Tile board") : "Custom board"} (${pr.k} keys${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}${pr.keycaps === "none" ? ", no keycaps" : ", " + cfg.build.keycapLabels[pr.keycaps]}) · ${pr.mixed ? "mixed switches, mostly " : ""}${pr.sw.name}`, price: pr.total };
+  const knobs = pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : "";
+  return { name: `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} keys${knobs}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}`, price: pr.total };
 }
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
 const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", window.bodgeCheapest().id).total;
-// Cheapest tile build: a keyboard size (combo id) or, for macropads, the cheapest single block.
-function tileMin(p) {
-  const T = window.BODGE_TILES, sw = window.bodgeCheapest().id;
-  const price = parts => window.bodgePrice(parts.flatMap(q => T.tiles.find(t => t.id === q.tile).keys.map(k => ({ t: "k", x: q.at[0] + k.x, y: q.at[1] + k.y, w: k.w, h: k.h }))), "printed", sw, parts.map(q => q.tile)).total;
-  if (p.builder === "keyboard") return price(T.combos.find(c => c.id === p.tiles).parts);
-  return Math.min(...T.macro.tiles.map(id => price([{ tile: id, at: [0, 0] }])));
-}
 function item(key) {
   if (key.startsWith("build:")) { const b = builds()[key.slice(6)]; return b && b.layout ? buildInfo(b) : null; }
   const [id, u] = key.split(":");
@@ -45,17 +39,126 @@ async function load() {
   try { products = await (await fetch("products.json", { cache: "no-store" })).json(); } catch { products = []; }
   for (const key of Object.keys(cart)) if (!item(key)) delete cart[key];
   renderProducts(); renderCart();
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
-  document.querySelectorAll(".card, .steps li, .about-inner").forEach((el, i) => { el.classList.add("reveal"); el.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(el); });
-  if (location.hash === "#cart") openCart();
+  if (location.hash === "#cart") openCart(); else if (location.hash.length > 1) { history.scrollRestoration = "manual"; const go = () => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" }); go(); document.fonts?.ready.then(go); }
   addEventListener("hashchange", () => { if (location.hash === "#cart") openCart(); });
 }
 
+// ---------- the live keyboard, its price, and the sections drawn from the same boards ----------
+const BB = window.BodgeBoard;
+const { sign, has, cols, seen, still } = window.BodgeDots;
+const { tilt, nudge, inside } = window.BodgeMotion;
+const apart = inside($("inside"));
+let size = "60", had = {}, paid = {}, shown = still.matches;
+const gut = () => parseFloat(getComputedStyle($("keyboards")).paddingLeft);
+const big = sign($("sign"), { rows: 7, top: 1, start: gut, pitch: w => Math.min((w - 2 * gut()) / 22, 34, Math.max(16, innerHeight * .034)), area: $("keyboards") });
+const priceSign = sign($("priceSign"), { rows: 5, pitch: () => 10, hover: false, pace: 6 });
+function renderHero() {
+  const parts = BB.comboParts(size), L = BB.layoutOf(parts), pr = BB.priceOf(parts), c = BB.T.combos.find(x => x.id === size);
+  BB.draw($("heroBoard"), L);
+  $("heroSizes").innerHTML = BB.T.combos.map(x => `<button type="button" data-size="${x.id}" aria-pressed="${x.id === size}">${BB.SHORT[x.id]}</button>`).join("");
+  $("heroPrice").textContent = fmt(pr.total); priceSign.set(pr.total.toFixed(2));
+  $("heroWhat").textContent = `${c.keys} keys, with ${pr.sw.name} switches`;
+  $("heroGo").href = "#builder-keyboard-" + size;
+  $("moneyTitle").textContent = `${size === "100" ? "A full-size keyboard" : size === "tkl" ? "A TKL keyboard" : `A ${BB.SHORT[size]} keyboard`} is ${fmt(pr.total)}. Here’s where it goes.`;
+  const q = pr.parts;
+  apart.set(L, parts);
+  $("inSw").textContent = `${pr.k} ${pr.sw.name} switches, one under every key.`; $("inSwP").textContent = fmt(q.switches);
+  $("inPcb").textContent = `${parts.length} small boards that join up, with a diode for every key.`; $("inPcbP").textContent = fmt(q.pcb + q.ship + q.diodes);
+  $("inCtl").textContent = fmt(q.controller); $("inAll").textContent = fmt(pr.total);
+  const rows = [["Switches", q.switches], ["Circuit boards", q.pcb], ["Getting the boards to us", q.ship], ["Controller", q.controller], ["Diodes", q.diodes], ["Case and keycaps", 0]].sort((a, b) => b[1] - a[1]).map(r => [r[0], r2(r[1])]);
+  rows.push([`Our ${Math.round(cfg.build.margin * 100)}%`, r2(pr.total - rows.reduce((a, r) => a + r[1], 0)), 1]);
+  // Only the dots that weren't there before pop in.
+  let n = 0;
+  $("bars").innerHTML = rows.map(([name, v, us]) => { const many = Math.round(v * 4), old = had[name] || 0; had[name] = many; return `<div class="${us ? "us" : ""}"><dt>${name}</dt><dd><b data-v="${v}" data-n="${name}">${v ? fmt(v) : "Free"}</b><span aria-hidden="true">${Array.from({ length: many }, (_, i) => `<i${i >= old ? ` class="in" style="--n:${n++}"` : ""}></i>`).join("")}</span></dd></div>`; }).join("");
+  if (shown) rollPrices();
+}
+// Amounts count up from what they were.
+function rollPrices() { for (const b of $("bars").querySelectorAll("b")) { const v = +b.dataset.v; if (v) { b._v = paid[b.dataset.n] || 0; BB.count(b, v); } paid[b.dataset.n] = v; } }
+$("bars").classList.add("hold"); seen($("bars"), el => { shown = true; el.classList.remove("hold"); rollPrices(); }, .2);
+{ // The front keyboard leans to the pointer, and tips back as it scrolls away.
+  const lean = tilt($("heroBoard"), $("keyboards"), 5, () => Math.min(26, Math.max(0, scrollY - 60) * .045));
+  if (lean) addEventListener("scroll", () => { if (scrollY < innerHeight * 1.2) lean(); }, { passive: true });
+}
+$("heroSizes").onclick = e => { const b = e.target.closest("[data-size]"); if (!b) return; size = b.dataset.size; renderHero(); $("heroSizes").querySelector(`[data-size="${size}"]`).focus({ preventScroll: true }); };
+
+// ---------- the sign spells what you type; left alone, it goes back to BODGE. ----------
+let typed = "", demo = [], idle = 0, last = 0;
+const stopDemo = () => { demo.forEach(clearTimeout); demo = []; allUp(); };
+function type(ch) {
+  if (demo.length) stopDemo();
+  clearTimeout(idle); idle = setTimeout(spell, 7000); last = performance.now();
+  if (ch === "del") typed = typed.slice(0, -1);
+  else if (ch === "clear") typed = "";
+  else { typed += ch; while (cols(typed) > big.fits()) typed = typed.slice(1); }
+  big.set(typed); big.wave(Math.max(0, cols(typed || "0") - 2));
+}
+/** The keyboard types the name by itself. */
+function spell() {
+  typed = ""; if (still.matches) return big.set("BODGE.");
+  big.set("");
+  [..."BODGE."].forEach((ch, n) => {
+    const key = () => $("heroBoard").querySelector(`[data-i="${BB.layoutOf(BB.comboParts(size)).findIndex(k => k.label === ch)}"]`);
+    demo.push(setTimeout(() => { const k = key(); if (k) { k.classList.add("down"); nudge($("heroBoard"), k.dataset.i); } big.set("BODGE.".slice(0, n + 1)); big.wave(n * 4 + 1); }, 420 + n * 190), setTimeout(() => { key()?.classList.remove("down"); if (n === 5) demo = []; }, 540 + n * 190));
+  });
+}
+
+// Typing on a real keyboard presses the keys on screen. Nothing is recorded, and the browser's own shortcuts still work.
+const CODES = { Backquote: "Esc", Escape: "Esc", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", CapsLock: "Caps", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", ContextMenu: "Menu", PageUp: "PgUp", PageDown: "PgDn", Insert: "Ins", Delete: "Del" };
+function press(e, down) {
+  if (e.target.closest?.("input,textarea,select") || $("cart").classList.contains("open")) return;
+  if (down && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const ch = e.key.length === 1 ? e.key.toUpperCase() : e.key === "Backspace" ? "del" : e.key === "Escape" ? "clear" : "", onPage = !e.target.closest?.("button,a,summary");
+    if (ch === " " && onPage && performance.now() - last < 2500) { e.preventDefault(); type(" "); }   // mid-sentence, a space is a space and not a page scroll
+    else if (ch && ch !== " " && (ch.length > 1 || has(ch))) type(ch);
+  }
+  const L = BB.layoutOf(BB.comboParts(size)), m = e.code.match(/^(?:Key|Digit)(.)$|^(Shift|Control|Alt|Meta)(Left|Right)$/);
+  const label = m?.[1] || (m?.[2] && { Shift: "Shift", Control: "Ctrl", Alt: "Alt", Meta: "Win" }[m[2]]) || CODES[e.code] || e.code;
+  let hits = L.map((k, i) => (k.label === label ? i : -1)).filter(i => i >= 0);
+  if (!hits.length && e.code === "Backquote") hits = L.map((k, i) => (k.label === "`" ? i : -1)).filter(i => i >= 0);
+  if (!hits.length) return;
+  const i = m?.[3] === "Right" ? hits.at(-1) : hits[0];
+  $("heroBoard").querySelector(`[data-i="${i}"]`)?.classList.toggle("down", down);
+  if (down && !e.repeat) nudge($("heroBoard"), i);
+}
+addEventListener("keydown", e => press(e, true)); addEventListener("keyup", e => press(e, false));
+const allUp = () => document.querySelectorAll("#heroBoard .down").forEach(k => k.classList.remove("down"));
+addEventListener("blur", allUp); addEventListener("keyup", e => { if (e.key === "Meta") allUp(); });   // macOS drops keyups while Cmd is held
+$("heroBoard").addEventListener("pointerdown", e => {
+  const b = e.target.closest(".key"); if (!b) return; const l = BB.layoutOf(BB.comboParts(size))[+b.dataset.i].label;
+  type(l === "Space" ? " " : l === "Backspace" || l === "Del" ? "del" : l === "Esc" || l === "Enter" ? "clear" : l.length === 1 && has(l) ? l : ""); b.classList.add("down"); nudge($("heroBoard"), b.dataset.i);
+});
+addEventListener("pointerup", allUp); addEventListener("pointercancel", allUp);
+
+function renderPads() {
+  $("padRow").innerHTML = [["K", "3×3"], ["K,E", "3×3 and a knob"], ["A,E", "Arrows and a knob"], ["G", "Numpad"]].map(([ids, name]) => {
+    const pr = BB.priceOf(BB.macroParts(ids.split(",")));
+    return `<a href="#builder-macropad-${ids.replace(",", "-")}" data-pad="${ids}"><div class="mini"></div><h3>${name}</h3><p>${fmt(pr.total)}</p></a>`;
+  }).join("");
+  document.querySelectorAll("[data-pad]").forEach(a => { const parts = BB.macroParts(a.dataset.pad.split(",")); const m = a.firstElementChild; m.classList.add("hold"); const real = BB.layoutOf(parts);
+    // Blocks start apart and snap together.
+    BB.draw(m, still.matches ? real : BB.layoutOf(parts.map((p, i) => ({ ...p, at: [p.at[0] + i * 1.1, 0] }))));
+    seen(m, () => { m.classList.remove("hold"); if (parts.length > 1) setTimeout(() => BB.draw(m, real), 750); }, .5); tilt(m, a, 9); });
+  // The same parts, four ways: [x, y, w, h] for each key, then the two knobs.
+  const SHAPES = [
+    [[1.25, 0], [2.25, 0], [3.25, 0], [1.25, 1, 1.5], [2.75, 1, 1.5], [5, .5, 1, 2], [0, 2], [1.25, 2.25, 3], [6.25, 0], [6.25, 1], [0, 3.25], [1, 3.25], [2, 3.25], [3.25, 3.25, 4], [0, .5], [6.25, 2]],
+    [[0, 0], [1, 0], [2, 0], [0, 1, 1.5], [1.5, 1, 1.5], [6.25, 2.25, 1, 2], [3.25, 0], [0, 2.25, 3], [4.25, 0], [5.25, 0], [3.25, 1], [4.25, 1], [5.25, 1], [0, 3.25, 4], [6.25, 1], [4.5, 2.75]],
+    [[0, 1], [1, .25], [2, 0], [4.25, 0, 1.5], [5.75, .25, 1.5], [0, 2, 1, 2], [3, .25], [1.25, 3.25, 3], [1, 1.25], [2, 1], [3, 1.25], [4.25, 1], [5.25, 1.25], [3.25, 2.25, 4], [1.5, 2.25], [5.25, 3.25]],
+    [[0, 0], [1, 0], [2, 0], [0, 1, 1.5], [1.5, 1, 1.5], [3.25, 0, 1, 2], [0, 2], [0, 3.25, 3], [1, 2], [2, 2], [4.5, 0], [5.5, 0], [6.25, 1], [3.25, 3.25, 4], [4.75, 1.5], [6.25, 2.1]],
+  ];
+  let shape = 0;
+  const pose = () => BB.draw($("customBoard"), SHAPES[shape].map(([x, y, w = 1, h = 1], i, all) => ({ t: i > 13 ? "e" : "k", x, y, w, h, label: "", tone: i === 8 ? "red" : [1, 2, 4, 7, 13].includes(i) ? "light" : "dark" })));
+  pose(); $("shuffle").onclick = () => { shape = (shape + 1) % SHAPES.length; pose(); };
+  tilt($("customBoard"), $("custom"), 7);
+  if (!still.matches) seen($("customBoard"), () => setTimeout(() => $("shuffle").click(), 700), .6);
+  $("customFrom").textContent = `From ${fmt(minBuild(1))} for a single key.`;
+  const S = cfg.build.switches, n = g => S.filter(s => window.bodgeGroup(s) === g).length, lo = window.bodgePerSwitch(window.bodgeCheapest()) * (1 + cfg.build.margin);
+  $("swFacts").textContent = `${S.length} kinds, from ${fmt(lo)} each: ${n("silent")} silent, ${n("clicky")} clicky and ${n("medium")} in between. You can even mix them, one key at a time.`;
+}
+
 function renderProducts() {
-  document.documentElement.classList.add("js");
-  const el = $("products");
-  if (!products.length) { el.innerHTML = `<div class="empty">New products are on the way.</div>`; return; }
-  el.innerHTML = products.map(p => `
+  const el = $("products"), list = products.filter(p => !p.builder);
+  $("more").hidden = !list.length;
+  el.innerHTML = list.map(p => `
     <div class="card">
       <div class="body">
         ${p.tag ? `<span class="tag">${esc(p.tag)}</span>` : ""}
@@ -66,8 +169,8 @@ function renderProducts() {
           <small>${fmt(p.price)} base + ${fmt(p.custom.perUnit)} per ${esc(p.custom.unitLabel.replace(/s$/, ""))}</small>` : ""}
         ${p.options ? p.options.map((o, i) => `<label class="units">${esc(o.name)}
           <select data-opt="${esc(p.id)}" data-i="${i}">${o.choices.map((c, j) => `<option value="${j}"${c.default ? " selected" : ""}>${esc(c.label)}${c.add ? ` (+${fmt(c.add)})` : ""}</option>`).join("")}</select></label>`).join("") : ""}
-        <span class="price" id="price-${esc(p.id)}">${p.builder ? "from " : ""}${fmt(p.builder ? (p.tiles ? tileMin(p) : minBuild(p.minKeys)) : p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
-        ${p.builder ? `<a class="btn" href="#builder-${esc(p.builder)}" style="text-align:center">Design yours</a>` : `<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? (p.soon ? "Coming soon" : "Sold out") : "Add to cart"}</button>`}
+        <span class="price" id="price-${esc(p.id)}">${fmt(p.custom ? p.price + p.custom.perUnit * p.custom.default : p.price)}</span>
+        ${`<button class="btn" data-add="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? (p.soon ? "Coming soon" : "Sold out") : "Add to cart"}</button>`}
       </div>
     </div>`).join("");
 }
@@ -75,13 +178,15 @@ function renderProducts() {
 function renderCart() {
   const ids = Object.keys(cart);
   let total = 0, count = 0;
+  $("cartTotalRow").hidden = !ids.length;
   $("cartItems").innerHTML = ids.length ? ids.map(id => {
     const p = item(id); const q = cart[id]; if (!p) return ""; // prices still loading
     total += p.price * q; count += q;
     return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.price)}</small></span>
-      <span class="qty"><button data-dec="${esc(id)}">−</button>${q}<button data-inc="${esc(id)}">+</button></span></div>`;
-  }).join("") : "<p class=\"muted\">Your cart is empty.</p>";
+      <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more">+</button></span></div>`;
+  }).join("") : `<p class="empty">Nothing in here yet. <a href="#builder-keyboard">Design a keyboard</a> or <a href="#builder-macropad">a macropad</a>.</p>`;
   $("cartTotal").textContent = fmt(total);
+  if ($("cartCount").textContent !== "" && !still.matches) $("cartCount").animate([{ transform: "scale(1.5)" }, { transform: "none" }], 260);
   $("cartCount").textContent = count;
 }
 
@@ -112,8 +217,10 @@ document.addEventListener("change", e => {
   const p = products.find(x => x.id === id);
   $("price-" + id).textContent = fmt(item(id + ":" + optPicks(p).join(".")).price);
 });
-const openCart = () => { $("cart").classList.add("open"); $("backdrop").classList.add("show"); };
-const closeCart = () => { $("cart").classList.remove("open"); $("backdrop").classList.remove("show"); };
+let cameFrom = null;
+const openCart = () => { cameFrom = document.activeElement; $("cart").inert = false; $("cart").classList.add("open"); $("backdrop").classList.add("show"); $("closeCart").focus(); };
+const closeCart = () => { $("cart").inert = true; $("cart").classList.remove("open"); $("backdrop").classList.remove("show"); if (location.hash === "#cart") history.replaceState(null, "", location.pathname + location.search); cameFrom?.focus?.({ preventScroll: true }); };
+addEventListener("keydown", e => { if (e.key === "Escape" && $("cart").classList.contains("open")) closeCart(); });
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
 // Who can order: someone with an account who has shared their link. Reward (10% off one order, once, after a friend joins)
@@ -127,11 +234,11 @@ function renderAccount(s) {
   el.innerHTML = {
     off: `<p>Ordering isn't switched on yet. Check back soon.</p>`,
     out: `<h3>Create an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 10% off one order.</p>
-      <form id="signupForm" class="signup"><input name="name" placeholder="Name" required maxlength="80"><input name="email" type="email" placeholder="Email" required maxlength="120">
-      <details><summary>Already have an account?</summary><input name="code" placeholder="Your 8-letter code (end of your link)" maxlength="8" autocapitalize="characters"></details>
+      <form id="signupForm" class="signup"><label>Name<input id="sName" name="name" autocomplete="name" required maxlength="80"></label><label>Email<input id="sEmail" name="email" type="email" autocomplete="email" required maxlength="120"></label>
+      <details><summary>Already have an account?</summary><label for="sCode">Your 8-letter code, from the end of your link</label><input id="sCode" name="code" maxlength="8" autocapitalize="characters"></details>
       <button class="btn" type="submit">Create account</button></form>`,
-    in: `<p>Hi ${esc(s.user?.name)}. <button class="linkish" data-acc="out">Sign out</button></p>` + (s.shared
-      ? `<p>When a friend makes an account with your link, you get 10% off one order. We take it off when we email your total.</p><button class="btn alt" data-acc="share">Share your link</button>`
+    in: `<p>Hi ${esc(s.user?.name)}. <button class="textbtn" data-acc="out">Sign out</button></p>` + (s.shared
+      ? `<p>When a friend makes an account with your link, you get 10% off one order. We take it off when we email your total.</p><button class="btn line-btn" data-acc="share">Share your link</button>`
       : `<h3>One step left</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 10% off one order.</p><button class="btn" data-acc="share">Share your link</button>`),
   }[s.status] + `<p id="accMsg" class="msg" role="status"></p>`;
   renderCart();
@@ -178,5 +285,8 @@ $("orderForm").addEventListener("submit", async e => {
   btn.disabled = false;
 });
 
-$("yr").textContent = new Date().getFullYear();
-load();
+renderHero(); renderPads(); load(); spell();
+seen(document.querySelector(".how ol"), el => el.classList.add("go"), .4);
+// Knobs turn as you scroll.
+const knobs = [...document.querySelectorAll("#macropads .knob, #customBoard .knob")];
+if (!still.matches) addEventListener("scroll", () => { for (const k of knobs) k.style.rotate = scrollY * .35 + "deg"; }, { passive: true });

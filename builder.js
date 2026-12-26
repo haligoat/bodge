@@ -1,5 +1,4 @@
-const P = window.BODGE.build;
-const money = n => new Intl.NumberFormat(undefined, { style: "currency", currency: (window.BODGE || {}).currency || "USD" }).format(n);
+const { P, money, count, switchPicker, keySwitches, swColor, addBuild } = window.BodgeBoard;
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
@@ -40,7 +39,7 @@ const PRESETS = {
   },
 };
 for (const name of Object.keys(PRESETS)) {
-  const b = document.createElement("button"); b.className = "chip"; b.textContent = name;
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = name;
   b.onclick = () => { items = PRESETS[name](); sel = -1; render(); };
   $("presets").append(b);
 }
@@ -49,7 +48,7 @@ for (const name of Object.keys(PRESETS)) {
 const PALETTE = [
   { t: "k", w: 1, label: "1u" }, { t: "k", w: 1.25, label: "1.25u" }, { t: "k", w: 1.5, label: "1.5u" },
   { t: "k", w: 1.75, label: "1.75u" }, { t: "k", w: 2, label: "2u" }, { t: "k", w: 2.25, label: "2.25u" },
-  { t: "k", w: 2.75, label: "2.75u" }, { t: "k", w: 6.25, label: "space" }, { t: "e", w: 1, label: "knob +$" + P.perEncoder },
+  { t: "k", w: 2.75, label: "2.75u" }, { t: "k", w: 6.25, label: "space" }, { t: "e", w: 1, label: "knob, " + money(P.encoder * (1 + P.margin)) },
 ];
 const scaleP = 0.75;
 for (const p of PALETTE) {
@@ -82,8 +81,8 @@ function render() {
     canvas.append(el);
   });
   const pr = window.bodgePrice(items, $("caps").value, $("sw").value), k = pr.k, e = pr.e;
-  $("price").textContent = money(pr.total);
-  $("breakdown").textContent = `${money(pr.base)} PCB, controller and shipping + ${k} switches${pr.mixed ? " (mixed)" : " × " + pr.sw.name} ${money(pr.switches)} + ${e} knob${e === 1 ? "" : "s"} ${money(pr.knobs)}` + (pr.keycaps === "none" ? " (no keycaps)" : (pr.caps ? ` + ${P.keycapLabels[pr.keycaps]} ${money(pr.caps)}` : " + free 3D printed keycaps"));
+  count($("price"), pr.total);
+  $("breakdown").textContent = `${money(pr.base)} circuit board and controller, ${money(pr.switches)} for ${k} ${pr.mixed ? "mixed switches" : pr.sw.name + " switches"}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
   syncKeySw();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
@@ -125,48 +124,26 @@ function startDrag(e, proto, idx) {
   addEventListener("pointermove", move); addEventListener("pointerup", up);
 }
 
-const SW_COLORS = ["#e8b400", "#3aa655", "#19b5c9", "#b5527a", "#333", "#f0c419", "#2f6fdf", "#8a5cd6"];
-const swColor = id => SW_COLORS[P.switches.findIndex(s => s.id === id) % SW_COLORS.length];
 function syncKeySw() {
   const it = items[sel], ks = $("keysw");
   ks.disabled = !(it && it.t === "k");
   ks.value = it && it.sw ? it.sw : "";
+  $("oneKeyName").textContent = !it ? "Click a key to change just that switch" : it.t === "k" ? "Switch for this key" : "Knobs don’t use a switch";
 }
 $("keysw").onchange = () => { const it = items[sel]; if (!it || it.t !== "k") return; if ($("keysw").value) it.sw = $("keysw").value; else delete it.sw; render(); };
 const delSel = () => { if (sel >= 0) { items.splice(sel, 1); sel = -1; render(); } };
-addEventListener("keydown", e => { if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); delSel(); } });
+addEventListener("keydown", e => { if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0 && !e.target.closest("input,select,textarea")) { e.preventDefault(); delSel(); } });
 $("del").onclick = delSel;
 $("rotate").onclick = () => { if (sel >= 0 && items[sel].t === "k") { const it = items[sel]; [it.w, it.h] = [it.h, it.w]; render(); } };
 $("clear").onclick = () => { items = []; sel = -1; render(); };
 canvas.addEventListener("pointerdown", e => { if (e.target === canvas) { sel = -1; render(); } });
 
 // ---------- add to cart ----------
-$("add").onclick = () => {
-  const id = Date.now().toString(36);
-  let builds = {}, cart = {};
-  try { builds = JSON.parse(localStorage.getItem("bodgeBuilds") || "{}"); cart = JSON.parse(localStorage.getItem("bodgeCart") || "{}"); } catch {}
-  builds[id] = { keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) };
-  cart["build:" + id] = 1;
-  try { localStorage.setItem("bodgeBuilds", JSON.stringify(builds)); localStorage.setItem("bodgeCart", JSON.stringify(cart)); }
-  catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
-  location.href = "index.html#cart";
-};
+$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, layout: items.map(({ t, x, y, w, h, sw }) => (sw ? { t, x, y, w, h, sw } : { t, x, y, w, h })) });
 
-$("caps").onchange = render;
-for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v + (P.keycaps[k] ? ` · ${money(P.keycaps[k])}/key` : ""), k));
+for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v[0].toUpperCase() + v.slice(1), k));
 $("caps").value = "printed";
-const GROUPS = { silent: "Silent", clicky: "Clicky", medium: "Medium (linear and tactile)" };
-const grouped = (sel, label) => { for (const [g, name] of Object.entries(GROUPS)) {
-  const list = P.switches.filter(s => window.bodgeGroup(s) === g).sort((a, b) => window.bodgePerSwitch(a) - window.bodgePerSwitch(b));
-  if (!list.length) continue;
-  const og = document.createElement("optgroup"); og.label = name;
-  for (const s of list) og.append(new Option(label(s), s.id));
-  sel.append(og);
-} };
-grouped($("sw"), s => `${s.name}${s.type && s.group !== s.type ? " (" + s.type + ")" : ""}${s.store ? " · " + s.store : ""} · ${money(window.bodgePerSwitch(s))}/switch`);
-$("sw").value = window.bodgeCheapest().id;
-$("sw").onchange = render;
-$("keysw").add(new Option("Board default", ""));
-grouped($("keysw"), s => s.name);
-items = PRESETS[location.hash.includes("keyboard") ? "60%" : "3×3 + knob"]();
+switchPicker($("sw"), $("swPick")); keySwitches($("keysw"));
+$("caps").onchange = $("sw").onchange = render;
+items = PRESETS["3×3 + knob"]();
 render();

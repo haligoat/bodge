@@ -81,7 +81,7 @@ window.bodgePrice = (layout, keycaps, switchId, tiles) => {
     const tArea = all.reduce((s, t) => s + (t.mm[0] * t.mm[1]) / 100, 0);
     pcb = all.length * P.tileBoard / n + tiles.length * P.tileLink;
     ship = (P.shipBase + P.kgBase * P.shipPerKg) / n + tArea * P.kgPerCm2 * P.shipPerKg / n;
-    diodes = k * P.diode;
+    diodes = (k + 3 * e) * P.diode;
   } else {
     const small = bw <= P.pcbSmallMax && bh <= P.pcbSmallMax;
     pcb = small ? P.pcbSmall : P.pcbFixed + area * P.pcbPerCm2;
@@ -92,5 +92,5 @@ window.bodgePrice = (layout, keycaps, switchId, tiles) => {
   const swCost = keys.reduce((s, i) => s + window.bodgePerSwitch(window.bodgeSwitch(i.sw || switchId)), 0);
   const mixed = keys.some(i => i.sw && i.sw !== sw.id);
   const base = r2(up(pcb + ship + P.controller + diodes)), switches = r2(up(swCost)), knobs = r2(up(e * P.encoder)), caps = 0;
-  return { k, e, sw, mixed, keycaps, base, switches, knobs, caps, total: r2(base + switches + knobs), cost: r2(pcb + ship + P.controller + diodes + swCost + e * P.encoder), size: [Math.round(bw), Math.round(bh)] };
+  return { k, e, sw, mixed, keycaps, base, switches, knobs, caps, total: r2(base + switches + knobs), cost: r2(pcb + ship + P.controller + diodes + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
 };

@@ -1,129 +1,124 @@
 // Bodge: the whole site is built here in JavaScript. index.html is only a shell.
-// Routes: #builder-keyboard and #builder-macropad (tile picker), #builder-custom (free layout), #terms, and everything else is the home page (#shop, #about, #cart work there).
-
+// Routes: #builder-keyboard-<size> and #builder-macropad-<tiles> (tile picker), #builder-custom (free layout), #terms.
+// Everything else is the home page (#keyboards, #macropads, #custom, #how, #questions, #cart work there).
 const route = () => { const h = location.hash.slice(1); if (h === "builder-custom") return "builder"; if (h.startsWith("builder")) return "tiles"; return h === "terms" ? h : "home"; };
 const current = route();
+const isKb = location.hash.includes("keyboard");
 
-const homeView = () => `
-<header class="top">
-  <a class="logo" href="#">Bodge<span>.</span></a>
-  <nav>
-    <a href="#shop">Shop</a>
-    <a href="#about">About</a>
-    <button id="accountBtn" class="linkish" hidden>Create account</button>
-    <button id="cartBtn" class="cart-btn">Cart (<span id="cartCount">0</span>)</button>
-  </nav>
-</header>
+const wordmark = (label = "Bodge") => window.BodgeDots.svg("BODGE.", label);
+const header = home => `<header class="top"><a class="logo" href="#">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a></nav>
+  <div class="tools">${home ? `<button id="accountBtn" class="textbtn" hidden>Create account</button><button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
+const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Cheap hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
 
-<section class="hero">
-  <p class="eyebrow">Cheap hardware</p>
-  <h1>Good hardware<br>shouldn’t cost much.</h1>
-  <p class="lede">Useful gadgets and custom builds, priced close to what the parts cost. Built by hand, and you see the full price before anything is made.</p>
-  <div class="cta"><a class="btn" href="#shop">Shop now</a><a class="btn ghost" href="#how">How it works</a></div>
-</section>
-
-<section id="how" class="steps" aria-label="How it works">
-  <ol>
-    <li><span>01</span><h3>Choose</h3><p>Pick a product, or design your own in the browser.</p></li>
-    <li><span>02</span><h3>Confirm</h3><p>We email you the final total and every detail before we start.</p></li>
-    <li><span>03</span><h3>Build</h3><p>Everything is assembled and tested by hand, then shipped with tracking.</p></li>
-  </ol>
-</section>
-
-<section id="shop" class="shop">
-  <div class="sechead"><h2>Shop</h2><p>Everything is built to order.</p></div>
-  <div id="products" class="grid"></div>
-</section>
-
-<section id="about" class="about">
-  <div class="about-inner">
-    <h2>About Bodge</h2>
-    <p>Bodge makes cheap hardware. We design the circuit boards, cases and firmware ourselves, and build every order by hand.</p>
-    <p>No middleman and no brand markup: you pay for the parts and the work, and nothing else. More products are on the way.</p>
+const homeView = () => `${header(true)}
+<main>
+<section class="hero" id="keyboards">
+  <canvas id="sign" aria-hidden="true"></canvas>
+  <div class="intro"><h1>Simple hardware. Cheap.</h1><p>Keyboards, macropads and custom builds, priced from what the parts cost. Go on, press some keys.</p></div>
+  <div class="stage"><div id="heroBoard" aria-hidden="true"></div></div>
+  <div class="deal">
+    <div class="seg" id="heroSizes" role="group" aria-label="Keyboard size"></div>
+    <div class="cost"><span aria-hidden="true">$</span><canvas id="priceSign" aria-hidden="true"></canvas><p aria-live="polite"><strong id="heroPrice" class="sr"></strong> <span id="heroWhat"></span></p></div>
+    <a class="btn big" id="heroGo">Design this one</a>
   </div>
 </section>
 
-<footer><span>© <span id="yr"></span> Bodge</span><a href="#terms">Terms</a></footer>
+<section class="inside" id="inside" aria-labelledby="insideTitle"><div class="pin">
+  <div class="say"><h2 id="insideTitle">Take one apart</h2><ol>
+    <li><h3>Keycaps</h3><p>3D printed by us, letters included. <b>Free</b></p></li>
+    <li><h3>Switches</h3><p><span id="inSw"></span> <b id="inSwP"></b></p></li>
+    <li><h3>Circuit boards</h3><p><span id="inPcb"></span> <b id="inPcbP"></b></p></li>
+    <li><h3>Case and controller</h3><p>A printed case, with the controller hidden under the keys. <b id="inCtl"></b></p></li>
+    <li><h3>Back together</h3><p>Those parts plus our 20%, built and tested. <b id="inAll"></b></p></li>
+  </ol></div>
+  <div class="scene" aria-hidden="true"><div class="stack"></div></div>
+</div></section>
 
-<aside id="cart" class="cart" aria-hidden="true">
-  <div class="cart-head"><h2>Cart</h2><button id="closeCart" aria-label="Close">✕</button></div>
+<section class="money" aria-labelledby="moneyTitle">
+  <div class="side"><h2 id="moneyTitle"></h2>
+  <p>Each dot is 25¢ of the price. The case and keycaps are free because we print them ourselves.</p>
+  <p class="note">Shipping to you isn’t included. We work it out and email you the final total before anything is made.</p></div>
+  <dl id="bars"></dl>
+</section>
+
+<section class="pads" id="macropads">
+  <div class="head"><h2>Macropads that snap together</h2><p>Pick up to three blocks: a 3×3, a knob, arrows, a numpad, a nav cluster or a function strip. Here are a few to start from.</p></div>
+  <div id="padRow" class="padrow"></div>
+  <a class="btn" href="#builder-macropad">Mix your own blocks</a>
+</section>
+
+<section class="custom" id="custom">
+  <div><h2>Any shape you can drag together</h2><p>Put keys and knobs wherever you want and we make a circuit board just for that layout. One-offs cost more than the standard sizes, and you see the price as you drag.</p>
+  <a class="btn" href="#builder-custom">Open the builder</a><p class="note" id="customFrom"></p></div>
+  <div class="shuffle"><div id="customBoard" aria-hidden="true"></div><button type="button" class="btn" id="shuffle">Shuffle the keys</button></div>
+</section>
+
+<section class="more" id="more" hidden><h2>More hardware</h2><div id="products" class="grid"></div></section>
+
+<section class="how" id="how">
+  <h2>From click to keyboard</h2>
+  <ol><li><h3>You design it</h3><p>Pick a size or drag your own, then choose the switches. The price is always on screen.</p></li>
+  <li><h3>We confirm it</h3><p>You get an email with the final total, shipping and every detail. Nothing is made and nothing is charged until you say yes.</p></li>
+  <li><h3>We build it</h3><p>Boards soldered, case and keycaps printed, every key tested, then it ships with tracking.</p></li></ol>
+</section>
+
+<section class="faq" id="questions">
+  <h2>Questions</h2>
+  <div>
+  <details open><summary>What do I need to order?</summary><p>An account (just a name and email) and one share. Send your link to a friend and ordering unlocks. When a friend makes an account with it, you get 10% off one order.</p></details>
+  <details><summary>How do I pay?</summary><p>By email, after we confirm your order and total. This site never asks for card details.</p></details>
+  <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
+  <details><summary>How does it plug in?</summary><p>With a micro-USB cable. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
+  <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="#terms">terms</a>.</p></details>
+  </div>
+</section>
+</main>
+${footer()}
+
+<aside id="cart" class="cart" aria-label="Cart" inert>
+  <div class="cart-head"><h2>Your cart</h2><button id="closeCart" class="x" aria-label="Close cart">×</button></div>
   <div id="cartItems"></div>
-  <p class="total"><span>Total</span><strong id="cartTotal">$0.00</strong></p>
+  <p class="total" id="cartTotalRow"><span>Total before shipping</span><strong id="cartTotal">$0.00</strong></p>
   <div id="account" class="account"></div>
   <form id="orderForm" hidden>
-    <input name="name" placeholder="Name" required>
-    <textarea name="address" placeholder="Shipping address" rows="3" required></textarea>
-    <textarea name="notes" placeholder="Anything we should know (case color, key labels…)" rows="2"></textarea>
-    <button class="btn" type="submit">Send order</button>
-    <p id="orderMsg" class="msg"></p>
+    <h3>Send your order</h3>
+    <label>Name<input id="oName" name="name" autocomplete="name" required></label>
+    <label>Shipping address<textarea id="oAddr" name="address" rows="3" autocomplete="street-address" required></textarea></label>
+    <label>Anything we should know? <textarea id="oNotes" name="notes" placeholder="Case color, key labels…" rows="2"></textarea></label>
+    <button class="btn big" type="submit">Send order</button>
+    <p class="note">You don’t pay now. We email you the final total first.</p>
+    <p id="orderMsg" class="msg" role="status"></p>
   </form>
 </aside>
 <div id="backdrop" class="backdrop"></div>`;
 
-const builderStyle = `<style>
-.builder{max-width:1300px;margin:auto;padding:24px}
-.builder h1{margin:0 0 4px;font-weight:300}
-.sub{color:var(--muted);margin:0 0 20px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
-.row .label{font-weight:700;margin-right:4px}
-.chip{font:inherit;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);padding:6px 14px;cursor:pointer}
-.chip:hover{background:var(--fg);color:var(--bg)}
-.palette{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px;border:1px dashed var(--muted);border-radius:18px;margin-bottom:14px;touch-action:none}
-.pal{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.75rem;color:var(--muted);cursor:grab;user-select:none}
-.wrap{overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--card);max-height:70vh}
-#canvas{position:relative;touch-action:none;
-  background-image:linear-gradient(to right,rgba(128,128,128,.15) 1px,transparent 1px),linear-gradient(to bottom,rgba(128,128,128,.15) 1px,transparent 1px);
-  background-size:12px 12px}
-.it{position:absolute;box-sizing:border-box;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center;font-size:.7rem;color:#555}
-.it.k{background:#f4f1ea;border:2px solid #141414;border-radius:5px;box-shadow:inset 0 -4px 0 #cfcac0}
-.it.e{background:radial-gradient(circle at 40% 35%,#aaa,#555);border:2px solid #141414;border-radius:50%;color:#fff}
-.it.sel{outline:3px solid var(--accent);outline-offset:2px;z-index:2}
-.it.bad{background:#ff6b6b !important}
-.ghost{position:fixed;pointer-events:none;opacity:.8;z-index:50}
-.summary{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
-.summary .big{font-size:1.6rem;font-weight:500}
-.hint{color:var(--muted);font-size:.85rem;margin-top:10px}
-select{font:inherit;padding:6px}
-.chip.on{background:var(--fg);color:var(--bg)}
-.chip:disabled{opacity:.5;cursor:default}
-.tile{position:absolute;border-radius:6px;opacity:.45;outline:1px dashed rgba(128,128,128,.6);outline-offset:-1px}
-.tile.t0{background:#2f8f57}.tile.t1{background:#3a6fd8}.tile.t2{background:#d8893a}.tile.t3{background:#9b4fd0}
-#tiles{color:var(--muted);font-size:.85rem;margin-top:6px}
-</style>`;
+const panel = `<aside class="panel">
+  <h2>Switches</h2><select id="sw" hidden></select><div id="swPick"></div>
+  <label class="field" id="oneKey"><span id="oneKeyName">Click a key to change just that switch</span><select id="keysw" disabled></select></label>
+  <label class="field"><span>Keycaps</span><select id="caps"></select></label>
+  <div class="buy"><div><strong id="price">$0.00</strong><span class="note">before shipping</span></div><button class="btn big" id="add">Add to cart</button><p class="note" id="breakdown"></p><p class="note" id="swmix"></p></div>
+</aside>`;
 
-const builderView = () => `
-${builderStyle}
-<header class="top">
-  <a class="logo" href="#">Bodge<span>.</span></a>
-  <nav><a href="#shop">Shop</a><a class="cart-btn" href="#cart">Cart</a></nav>
-</header>
+const tilesView = () => `${header()}
+<main class="builder"><div class="work">
+  <h1>${isKb ? "Pick your size" : "Snap your blocks together"}</h1>
+  ${isKb ? `<div class="seg" id="sizes" role="group" aria-label="Keyboard size"></div>` : `<div id="macro" class="blocks"></div>`}
+  <div class="canvas"><div class="fit" id="canvas"></div></div>
+  <div class="under"><p id="tiles"></p><label class="check"><input type="checkbox" id="xray"> Show the circuit boards inside</label></div>
+  <p class="note">Colors are just an example. Ask for yours in the order notes. Want a shape that isn’t here? <a href="#builder-custom">Build anything</a>.</p>
+</div>${panel}</main>`;
 
-<main class="builder">
+const builderView = () => `${header()}
+<main class="builder free"><div class="work">
   <h1>Build anything</h1>
-  <p class="sub">A board made just for your layout. Drag keys and knobs anywhere, or start from a preset. One-off boards cost more than the standard sizes.</p>
-
-  <div class="row" id="presets"><span class="label">Presets:</span></div>
+  <div class="row" id="presets"><span>Start from</span></div>
   <div class="palette" id="palette"></div>
   <div class="wrap"><div id="canvas"></div></div>
-  <p class="hint">Drag to move. To delete, drag a part off the board, or click it and press Delete. Click a key to give it its own switch; keys with a different switch get a colored underline. Parts snap to a ¼-key grid and turn red if they overlap.</p>
+  <div class="row"><button class="chip" id="rotate">Rotate key</button><button class="chip" id="del">Delete</button><button class="chip" id="clear">Clear all</button></div>
+  <p class="note">Drag parts onto the board and move them anywhere. Drag one off, or press Delete, to remove it. Parts snap to a quarter key and turn red if they overlap.</p>
+</div>${panel}</main>`;
 
-  <div class="row" style="margin-top:10px">
-    <label style="font-weight:700">Switch for selected key <select id="keysw" disabled></select></label>
-    <button class="chip" id="rotate">Rotate selected (tall/wide)</button>
-    <button class="chip" id="del">Delete selected</button>
-    <button class="chip" id="clear">Clear board</button>
-  </div>
-
-  <div class="summary">
-    <div style="display:flex;flex-direction:column;gap:8px"><label style="font-weight:700">Switches <select id="sw" style="max-width:100%"></select></label>
-    <label style="font-weight:700">Keycaps <select id="caps"></select></label></div>
-    <div><div class="big" id="price">$0.00</div><div id="breakdown"></div><div id="swmix" style="margin-top:6px;font-size:.85rem"></div></div>
-    <button class="btn" id="add">Add to cart</button>
-  </div>
-</main>`;
-
-const termsView = () => `
-<header class="top"><a class="logo" href="#">Bodge<span>.</span></a><nav><a href="#shop">Shop</a></nav></header>
+const termsView = () => `${header()}
 <main class="legal">
   <h1>Terms of Service</h1>
   <p class="muted">Last updated: December 20, 2026</p>
@@ -158,46 +153,28 @@ const termsView = () => `
   <h2>10. Governing law</h2>
   <p>These terms are governed by the laws of the state in the United States where Bodge is based.</p>
 </main>
-<footer><span>© <span id="yr"></span> Bodge</span><a href="#shop">Shop</a></footer>`;
-
-const tilesView = () => `
-${builderStyle}
-<header class="top">
-  <a class="logo" href="#">Bodge<span>.</span></a>
-  <nav><a href="#shop">Shop</a><a class="cart-btn" href="#cart">Cart</a></nav>
-</header>
-<main class="builder">
-  <h1>Build your ${location.hash.includes("keyboard") ? "keyboard" : "macropad"}</h1>
-  <p class="sub">${location.hash.includes("keyboard") ? "Pick a size. Every size is made from the same stocked boards, which keeps the price low." : "Add up to three blocks. Each block is a stocked board, so any mix you pick can be built."}
-  Want a shape that isn't here? <a href="#builder-custom">Build anything</a>.</p>
-  <div class="row" id="${location.hash.includes("keyboard") ? "sizes" : "macro"}"><span class="label">${location.hash.includes("keyboard") ? "Size:" : "Blocks:"}</span></div>
-  <div class="wrap"><div id="canvas"></div></div>
-  <p id="tiles"></p>
-  <p class="hint">Click a key to give it its own switch. Keys with a different switch get a coloured underline.</p>
-  <div class="row" style="margin-top:10px"><label style="font-weight:700">Switch for selected key <select id="keysw" disabled></select></label></div>
-  <div class="summary">
-    <div style="display:flex;flex-direction:column;gap:8px"><label style="font-weight:700">Switches <select id="sw" style="max-width:100%"></select></label>
-    <label style="font-weight:700">Keycaps <select id="caps"></select></label></div>
-    <div><div class="big" id="price">$0.00</div><div id="breakdown"></div></div>
-    <button class="btn" id="add">Add to cart</button>
-  </div>
-</main>`;
+${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
-const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: "Bodge Builder", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=3", "app.js?v=tiles"], builder: ["builder.js?v=tiles"], tiles: ["tilebuilder.js?v=1"], terms: [] };
+const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
+const pageScripts = { home: ["account.js?v=3", "app.js?v=dots2"], builder: ["builder.js?v=dots2"], tiles: ["tilebuilder.js?v=dots2"], terms: [] };
 
 document.title = titles[current];
 const root = document.createElement("div");
-root.id = "root";
+root.id = "root"; root.className = "page-" + current;
 root.innerHTML = views[current]();
 document.body.append(root);
+window.BodgeMotion.start(root);
 const yr = document.getElementById("yr");
 if (yr) yr.textContent = new Date().getFullYear();
+if (current !== "home") try { document.getElementById("cartCount").textContent = Object.values(JSON.parse(localStorage.getItem("bodgeCart") || "{}")).reduce((a, b) => a + b, 0) || ""; } catch {}
+const foot = document.getElementById("footSign");
+if (foot) { const f = window.BodgeDots.sign(foot, { rows: 7, top: 1, pitch: w => w / Math.max(23, Math.min(46, Math.floor(w / 26))), faint: "rgba(255,255,255,.22)", pace: 22 }); window.BodgeDots.seen(foot, () => { f.set("BODGE."); f.wave(0); }); }
 for (const src of pageScripts[current]) {
   const s = document.createElement("script");
   s.src = src; s.async = false; // keep the order: account.js before app.js
   document.body.append(s);
 }
-// Moving between pages needs a fresh build; moving within a page (#shop, #cart) does not.
-addEventListener("hashchange", () => { if (route() !== current) location.reload(); });
+// Moving between pages needs a fresh build; moving within a page (#macropads, #cart) does not.
+let at = location.hash;
+addEventListener("hashchange", () => { const was = at; at = location.hash; if (route() !== current || (current === "tiles" && at.includes("keyboard") !== was.includes("keyboard"))) window.BodgeMotion.wipe(true).then(() => { scrollTo(0, 0); location.reload(); }); });
