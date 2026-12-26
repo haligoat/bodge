@@ -223,49 +223,21 @@ const closeCart = () => { $("cart").inert = true; $("cart").classList.remove("op
 addEventListener("keydown", e => { if (e.key === "Escape" && $("cart").classList.contains("open")) closeCart(); });
 $("cartBtn").onclick = openCart; $("closeCart").onclick = closeCart; $("backdrop").onclick = closeCart;
 
-// Who can order: someone with an account who has shared their link. Reward (10% off one order, once, after a friend joins)
-// are worked out on the shop's Mac and taken off in the email with the total.
+// Who can order: someone signed in who has shared their link. The 10% reward is worked out on the server and taken off in the email with the total.
 const account = window.BodgeAccount, r2 = n => Math.round(n * 100) / 100;
 const canOrder = () => account.state.status === "in" && account.state.shared;
-function renderAccount(s) {
-  const el = $("account");
+account.mount($("account"));
+account.onChange(s => {
   $("orderForm").hidden = !canOrder();
-  $("accountBtn").textContent = s.status === "in" ? "Account" : "Create account"; $("accountBtn").hidden = s.status === "off";
-  el.innerHTML = {
-    off: `<p>Ordering isn't switched on yet. Check back soon.</p>`,
-    out: `<h3>Create an account to order</h3><p>Share your link with a friend. When they make an account with it, you get 10% off one order.</p>
-      <form id="signupForm" class="signup"><label>Name<input id="sName" name="name" autocomplete="name" required maxlength="80"></label><label>Email<input id="sEmail" name="email" type="email" autocomplete="email" required maxlength="120"></label>
-      <details><summary>Already have an account?</summary><label for="sCode">Your 8-letter code, from the end of your link</label><input id="sCode" name="code" maxlength="8" autocapitalize="characters"></details>
-      <button class="btn" type="submit">Create account</button></form>`,
-    in: `<p>Hi ${esc(s.user?.name)}. <button class="textbtn" data-acc="out">Sign out</button></p>` + (s.shared
-      ? `<p>When a friend makes an account with your link, you get 10% off one order. We take it off when we email your total.</p><button class="btn line-btn" data-acc="share">Share your link</button>`
-      : `<h3>One step left</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 10% off one order.</p><button class="btn" data-acc="share">Share your link</button>`),
-  }[s.status] + `<p id="accMsg" class="msg" role="status"></p>`;
-  renderCart();
-}
-document.addEventListener("submit", async e => {
-  if (e.target.id !== "signupForm") return;
-  e.preventDefault();
-  const f = new FormData(e.target), btn = e.target.querySelector("button"); btn.disabled = true;
-  try { await account.signUp(f.get("name"), f.get("email"), f.get("code")); }
-  catch (err) { btn.disabled = false; $("accMsg").textContent = err.message === "bad-code" ? "That code doesn't look right. It's the 8 letters at the end of your link." : err.message === "bad-input" ? "Check your name and email." : "Couldn't make the account. Try again in a bit."; }
+  if (canOrder()) { $("oName").value ||= s.last?.name || s.user.name; $("oAddr").value ||= s.last?.address || ""; }   // filled in from last time
+  if (s.status !== "in") $("orderForm").reset();
 });
-document.addEventListener("click", async e => {
-  const what = e.target.closest("[data-acc]")?.dataset.acc; if (!what) return;
-  const say = t => { $("accMsg").textContent = t; };
-  try {
-    if (what === "out") account.signOut();
-    if (what === "share") { const how = await account.share(); if (how) say(how === "copied" ? "Link copied. Send it to a friend." : "Shared."); }
-  } catch (err) { console.error(err); say("That didn't work. Try again."); }
-});
-$("accountBtn").onclick = openCart;
-account.onChange(renderAccount);
 
 $("orderForm").addEventListener("submit", async e => {
   e.preventDefault();
   const msg = $("orderMsg");
   if (!Object.keys(cart).length) { msg.textContent = "Add something first."; return; }
-  if (!canOrder()) { msg.textContent = "Create an account and share your link first."; return; }
+  if (!canOrder()) { msg.textContent = "Sign in and share your link first."; return; }
   const f = new FormData(e.target);
   const items = Object.entries(cart).map(([id, q]) => { const p = item(id); return `${q} x ${p.name} @ ${fmt(p.price)}`; });
   const total = r2(Object.entries(cart).reduce((s, [id, q]) => s + item(id).price * q, 0));
@@ -278,10 +250,10 @@ $("orderForm").addEventListener("submit", async e => {
   try {
     const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(b ? { build: b } : {}) }; });
     const fields = { name: f.get("name"), address: f.get("address"), notes: f.get("notes"), order: items.join("\n"), total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
-    await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines });
-    cart = {}; save(); renderCart(); e.target.reset();
-    msg.textContent = "Order received. We'll email you the final total and payment details.";
-  } catch (err) { console.error(err); msg.textContent = "We couldn't send your order. Please try again in a moment."; }
+    const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines });
+    cart = {}; save(); renderCart(); $("oNotes").value = "";
+    msg.textContent = `Order received${sent?.discount ? `, with ${sent.discount}% off` : ""}. We’ll email you the final total and payment details. You can see it in your account.`; msg.scrollIntoView({ block: "nearest" });
+  } catch (err) { console.error(err); msg.textContent = err.message === "signed-out" ? "You’ve been signed out. Sign in and send it again." : err.message === "slow-down" ? "That’s a lot of orders at once. Try again in an hour." : "We couldn't send your order. Please try again in a moment."; }
   btn.disabled = false;
 });
 

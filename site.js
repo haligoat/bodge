@@ -7,7 +7,7 @@ const isKb = location.hash.includes("keyboard");
 
 const wordmark = (label = "Bodge") => window.BodgeDots.svg("BODGE.", label);
 const header = home => `<header class="top"><a class="logo" href="#">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a></nav>
-  <div class="tools">${home ? `<button id="accountBtn" class="textbtn" hidden>Create account</button><button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
+  <div class="tools"><button id="accountBtn" class="textbtn">Sign in</button>${home ? `<button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
 const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Cheap hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
 
 const homeView = () => `${header(true)}
@@ -65,7 +65,7 @@ const homeView = () => `${header(true)}
 <section class="faq" id="questions">
   <h2>Questions</h2>
   <div>
-  <details open><summary>What do I need to order?</summary><p>An account (just a name and email) and one share. Send your link to a friend and ordering unlocks. When a friend makes an account with it, you get 10% off one order.</p></details>
+  <details open><summary>What do I need to order?</summary><p>An account and one share. Send your link to a friend and ordering unlocks. When a friend makes an account with it, you get 10% off one order.</p></details>
   <details><summary>How do I pay?</summary><p>By email, after we confirm your order and total. This site never asks for card details.</p></details>
   <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
   <details><summary>How does it plug in?</summary><p>With a micro-USB cable. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
@@ -121,7 +121,7 @@ const builderView = () => `${header()}
 const termsView = () => `${header()}
 <main class="legal">
   <h1>Terms of Service</h1>
-  <p class="muted">Last updated: December 20, 2026</p>
+  <p class="muted">Last updated: December 25, 2026</p>
 
   <h2>1. Who we are</h2>
   <p>Bodge ("we", "us") sells custom and pre-built hardware through this website. You can reach us by replying to any email we send you about your order.</p>
@@ -150,14 +150,17 @@ const termsView = () => `${header()}
   <h2>9. Changes</h2>
   <p>We may update these terms. The version on this page applies to orders placed after the date at the top.</p>
 
-  <h2>10. Governing law</h2>
+  <h2>10. Your account and your information</h2>
+  <p>We keep your name, email, orders and shipping address so we can build and send what you order. We never see your password. When you sign up we also check your email's domain and look at your network address for a day to keep bots out. This is stored with Cloudflare, and order and sign-up emails reach us through Formspree. We don’t sell it. One account per person: extra accounts made with email aliases, and accounts made by bots, are refused or removed. To have your account removed, reply to any email from us.</p>
+
+  <h2>11. Governing law</h2>
   <p>These terms are governed by the laws of the state in the United States where Bodge is based.</p>
 </main>
 ${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=3", "app.js?v=dots2"], builder: ["builder.js?v=dots2"], tiles: ["tilebuilder.js?v=dots2"], terms: [] };
+const pageScripts = { home: ["account.js?v=4", "app.js?v=acc1"], builder: ["account.js?v=4", "builder.js?v=dots2"], tiles: ["account.js?v=4", "tilebuilder.js?v=dots2"], terms: ["account.js?v=4"] };
 
 document.title = titles[current];
 const root = document.createElement("div");

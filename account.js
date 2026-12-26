@@ -1,61 +1,167 @@
-// Accounts and share links, with no account service: the account lives in this browser, and the signup is
-// emailed to the shop through Formspree. The shop's Mac (BODGE_BUSINESS/order-link) keeps the real list of
-// accounts and works out the 10% reward when it imports orders.
+// Accounts. The server is functions/api/[[path]].js: it keeps people signed in with a cookie this script can't read.
+// This file is the browser half: the sign-in form, the account drawer on every page, share links and sending orders.
 (() => {
-  const cfg = window.BODGE || {}, listeners = new Set(), KEY = "bodgeAccount";
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
-  const state = { status: cfg.orderEndpoint ? "out" : "off", user: null, shared: false, link: "" };
-  const set = patch => { Object.assign(state, patch); listeners.forEach(f => f(state)); };
-  const linkFor = code => `${location.origin}${location.pathname.replace(/index\.html$/, "")}?ref=${code}`;
-  const use = a => set(a ? { status: "in", user: { name: a.name, email: a.email, code: a.code }, shared: !!a.shared, link: linkFor(a.code) } : { status: cfg.orderEndpoint ? "out" : "off", user: null, shared: false, link: "" });
+  const cfg = window.BODGE || {}, listeners = new Set(), KEEP = "bodgeMe", LETTERS = /^[A-Z2-9]{8}$/;
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = n => new Intl.NumberFormat("en-US", { style: "currency", currency: cfg.currency || "USD" }).format(n);
+
+  // ---------- what we know about this person ----------
+  // The last answer from the server is kept, so a signed-in page draws straight away and is checked a moment later.
+  const state = { status: "out", user: null, shared: false, link: "", orders: [], last: null };
+  const use = d => { const u = d?.user || null; Object.assign(state, { status: u ? "in" : "out", user: u, shared: !!u?.shared, link: u ? `${location.origin}/?ref=${u.code}` : "", orders: d?.orders || [], last: d?.last || null }); store.set(KEEP, u ? { user: u, orders: state.orders, last: state.last } : null); listeners.forEach(f => f(state)); };
+  async function api(path, body) {
+    const r = await fetch("/api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+    const d = await r.json().catch(() => ({ error: "no-server" }));
+    if (!r.ok || d.error) throw Object.assign(Error(d.error || "server"), { status: r.status });
+    return d;
+  }
+  const refresh = () => api("me").then(use).catch(e => { if (e.message === "no-database" || e.message === "no-server") { Object.assign(state, { status: "off", user: null }); listeners.forEach(f => f(state)); } });   // offline: keep showing what we had
 
   // A friend's link looks like https://site/?ref=THEIRCODE. Remember it until this person makes an account.
-  const ref = new URLSearchParams(location.search).get("ref");
-  try { if (ref && /^[A-Z2-9]{8}$/.test(ref)) localStorage.setItem("bodgeRef", ref); } catch {}
-  const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
+  const ref = new URLSearchParams(location.search).get("ref"); try { if (LETTERS.test(ref)) localStorage.setItem("bodgeRef", ref); } catch {}
+  // A new-password link from the shop looks like https://site/#reset=TOKEN.
+  let reset = null; const readReset = () => { const m = location.hash.match(/^#reset=([0-9a-f]{40})$/); if (!m) return false; reset = m[1]; history.replaceState(null, "", location.pathname + location.search); return true; };
+  const resetting = readReset();
+
+  // ---------- passwords ----------
+  /** The inbox an address really delivers to (the server has the same function: keep them equal). Any alias signs in to the same account. */
+  function inboxOf(email) {
+    let [, a, d] = email.trim().toLowerCase().match(/^(.*)@(.*)$/) || [, email, ""];
+    d = { "googlemail.com": "gmail.com", "protonmail.com": "proton.me", "pm.me": "proton.me", "me.com": "icloud.com", "mac.com": "icloud.com" }[d] || d;
+    a = a.split("+")[0];
+    if (d === "gmail.com") a = a.replace(/\./g, "");
+    if (d === "proton.me") a = a.replace(/[._-]/g, "");
+    if (/^(yahoo\.|ymail\.com|rocketmail\.com)/.test(d)) a = a.split("-")[0];
+    return a + "@" + d;
+  }
+  /** The password itself never leaves this page: the server gets a slow one-way key made from it. */
+  async function keyFrom(email, password) {
+    const enc = new TextEncoder(), k = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+    const b = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("bodge:" + inboxOf(email)), iterations: 600000 }, k, 256);
+    return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  // ---------- emails to the shop ----------
   // The shop's Mac reads this block from the email. Plain text in base64, so email programs can't mangle it.
   const pack = o => "BODGE1:" + btoa(Array.from(new TextEncoder().encode(JSON.stringify(o)), c => String.fromCharCode(c)).join("")) + ":END";
   async function send(subject, fields, data) {
-    const f = new FormData();
-    for (const [k, v] of Object.entries(fields)) f.append(k, v);
-    f.append("_subject", subject); f.append("bodge_data", pack(data));
-    const r = await fetch(cfg.orderEndpoint, { method: "POST", body: f, headers: { Accept: "application/json" } });
-    if (!r.ok) throw Error("send failed " + r.status);
+    if (!cfg.orderEndpoint) return;
+    const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.append(k, v);
+    f.append("_subject", subject); if (data) f.append("bodge_data", pack(data));
+    const r = await fetch(cfg.orderEndpoint, { method: "POST", body: f, headers: { Accept: "application/json" } }); if (!r.ok) throw Error("send failed " + r.status);
   }
-  const save = a => { localStorage.setItem(KEY, JSON.stringify(a)); use(a); };
 
-  window.BodgeAccount = {
-    state, onChange: f => { listeners.add(f); f(state); },
-    pack,
-    /** Makes an account, or with `code`, brings back one made on another device. */
-    async signUp(name, email, code) {
-      name = String(name || "").trim().slice(0, 80); email = String(email || "").trim().slice(0, 120);
-      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error("bad-input");
-      if (code) {
-        code = code.trim().toUpperCase();
-        if (!/^[A-Z2-9]{8}$/.test(code)) throw Error("bad-code");
-        return save({ name, email, code, shared: true });
-      }
-      const a = { name, email, code: newCode(), shared: false }, by = (() => { try { return localStorage.getItem("bodgeRef"); } catch { return null; } })();
-      await send("Bodge signup", { name, email }, { v: 1, kind: "signup", code: a.code, ref: by && by !== a.code ? by : null, name, email, at: new Date().toISOString() });
-      try { localStorage.removeItem("bodgeRef"); } catch {}
-      save(a);
+  let moves = 0, opened = 0; for (const t of ["pointerdown", "pointermove", "keydown", "touchstart", "input"]) addEventListener(t, () => moves++, { passive: true, capture: true });
+  const A = window.BodgeAccount = {
+    state, pack, onChange: f => { listeners.add(f); f(state); },
+    async signUp(name, email, password, trap = "") {
+      name = name.trim(); email = email.trim();
+      const by = (() => { try { return localStorage.getItem("bodgeRef"); } catch { return null; } })(), old = store.get("bodgeAccount");
+      let d = await api("signup", { name, email, key: await keyFrom(email, password), ref: by, website: trap, auto: !!navigator.webdriver, ms: Math.round(performance.now() - opened), moves });
+      if (d.created && old?.shared) d = { ...(await api("shared", {})), created: true, ref: d.ref };   // had the old kind of account and already shared
+      store.set("bodgeAccount", null); try { localStorage.removeItem("bodgeRef"); } catch {}
+      use(d);
+      // Not waited for: the account exists either way.
+      if (d.created) send("Bodge signup", { name, email }, { v: 1, kind: "signup", code: d.user.code, ref: d.ref, name, email: d.user.email, at: new Date().toISOString() }).catch(console.error);
     },
-    signOut() { localStorage.removeItem(KEY); use(null); },
+    async signIn(email, password) { use(await api("signin", { email, key: await keyFrom(email, password) })); },
+    async newPassword(email, password) { const d = await api("reset", { token: reset, email, key: await keyFrom(email, password) }); reset = null; use(d); },
+    async signOut() { await api("signout", {}); use(null); },
+    forgot: email => send("Bodge password help", { email, message: "This person forgot their password. Open your Users page, find them, and send them a new-password link." }),
     /** Opens the phone's share sheet, or copies the link. Returns "shared", "copied" or null if they backed out. */
     async share() {
       let how = "shared";
       if (matchMedia("(pointer: coarse)").matches && navigator.share) { try { await navigator.share({ title: "Bodge", text: "Simple hardware, cheap. Here's my link:", url: state.link }); } catch (e) { if (e.name === "AbortError") return null; throw e; } }
       else { await navigator.clipboard.writeText(state.link); how = "copied"; }
-      const a = load(); if (a && !a.shared) save({ ...a, shared: true });
+      if (!state.shared) use(await api("shared", {}));
       return how;
     },
-    /** Emails the order to the shop. Throws if it didn't go through. */
+    /** Saves the order on the server, then emails it to the shop. Throws only if it wasn't saved. */
     async order(fields, data) {
-      const id = Date.now().toString(36) + newCode().toLowerCase();
-      await send(fields._subject, { ...fields, email: state.user.email, order_id: id }, { v: 1, kind: "order", id, code: state.user.code, email: state.user.email, at: new Date().toISOString(), ...data });
-      return id;
+      const d = await api("order", data), mine = d.orders.find(o => o.id === d.id);
+      use(d);
+      await send(fields._subject, { ...fields, email: d.user.email, order_id: d.id, ...(mine?.discount ? { reward: mine.discount + "% off: a friend joined" } : {}) }, { v: 1, kind: "order", id: d.id, code: d.user.code, email: d.user.email, at: d.at, ...data }).catch(console.error);
+      return mine;
     },
+    /** Draws the account into `el`. full: the drawer, with orders. Otherwise the short version inside the cart. */
+    mount, open: openDrawer,
   };
-  use(load());
+
+  // ---------- the form and the account view ----------
+  const SAID = { "bad-email": "Check your email address.", "bad-name": "Add your name.", "wrong-login": "That email and password don’t match.", "have-account": "You already have an account with that email. Sign in with your password.", "slow-down": "Too many tries. Wait 15 minutes and try again.",
+    "throwaway-email": "Use an email you’ll keep. We send your order details there.", "no-such-email": "That email address can’t get mail. Check the part after the @.", "bot": "That didn’t go through. Reload the page and try again.", "bad-reset": "That link doesn’t match this email, or it has expired. Ask us for a new one." };
+  const WORDS = { new: "Received", emailed: "Total emailed", paid: "Paid", building: "Being built", shipped: "Shipped", done: "Done", cancelled: "Cancelled" };
+  const day = t => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  function mount(el, full) {
+    let mode = store.get("bodgeKnown") ? "in" : "up", drawn = "", typed = { ...(store.get("bodgeAccount") || {}) };
+    const say = (t, bad) => { const m = el.querySelector(".msg"); if (m) { m.textContent = t; m.classList.toggle("bad", !!bad); } };
+    const form = () => {
+      const up = mode === "up" && !reset, fresh = up || reset;
+      return `<h3>${reset ? "Choose a new password" : up ? (full ? "Create your account" : "Create an account to order") : "Welcome back"}</h3>
+      ${reset ? "" : `<div class="seg two" role="group" aria-label="Create an account or sign in"><button type="button" data-mode="up" aria-pressed="${up}">New here</button><button type="button" data-mode="in" aria-pressed="${!up}">Sign in</button></div>`}
+      <form class="signup" novalidate>${up ? `<label>Name<input name="name" autocomplete="name" maxlength="80" value="${esc(typed.name)}"></label>` : ""}
+      <label>Email<input name="email" type="email" inputmode="email" autocomplete="${up ? "email" : "username"}" maxlength="120" value="${esc(typed.email)}"></label>
+      <label>${reset ? "New password" : "Password"}<span class="pass"><input name="password" type="password" autocomplete="${fresh ? "new-password" : "current-password"}" maxlength="200"><button type="button" class="textbtn" data-eye aria-label="Show password">Show</button></span>${fresh ? `<small>8 characters or more</small>` : ""}</label>
+      <div class="trap" aria-hidden="true"><label>Leave this empty<input name="bx" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn" type="submit">${reset ? "Save and sign in" : up ? "Create account" : "Sign in"}</button></form>
+      <p class="msg" role="status"></p>${up ? `<p class="note">You stay signed in on this device. Make an account with a friend’s link and they get 10% off one order.</p>` : reset ? "" : `<button class="textbtn" type="button" data-forgot>Forgot your password?</button>`}`;
+    };
+    const inside = s => {
+      const u = s.user, share = (label, cls = "") => `<button class="btn ${cls}" type="button" data-share>${label}</button>`;
+      const deal = u.reward ? `<p><strong>You have 10% off your next order.</strong> We take it off when we email your total.</p>` : u.friends ? `<p>You’ve used your 10% off. Thanks for sharing.</p>` : `<p>When a friend makes an account with your link, you get 10% off one order.</p>`;
+      if (!full) return s.shared ? `<p>Ordering as <strong>${esc(u.name)}</strong>, ${esc(u.email)}</p>${u.reward ? deal : ""}<p class="msg" role="status"></p>` : `<h3>One step left, ${esc(u.name.split(" ")[0])}</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 10% off one order.</p>${share("Share your link")}<p class="msg" role="status"></p>`;
+      return `<h3>${esc(u.name)}</h3><p class="who">${esc(u.email)}</p>${u.admin ? `<a class="btn" href="/admin">Users and orders</a>` : ""}
+        <div class="block">${deal}${share(s.shared ? "Share your link" : "Share to unlock ordering", s.shared ? "line-btn" : "")}<p class="msg" role="status"></p></div>
+        <h3>Your orders</h3>${s.orders.length ? s.orders.map(o => `<div class="past"><div><strong>${o.items.map(i => `${i.qty} x ${esc(i.name)}`).join("<br>")}</strong><small>${day(o.at)} · ${money(o.total)}${o.discount ? `, ${o.discount}% off` : ""}</small></div><span class="tag">${WORDS[o.status] || "Received"}</span></div>`).join("") : `<p>Nothing yet.</p>`}
+        <button class="textbtn" type="button" data-out>Sign out</button>`;
+    };
+    const draw = force => {
+      const now = JSON.stringify([state.status, state.user, full && state.orders, mode, reset]); if (now === drawn && !force) return;   // a form being typed in is left alone
+      if (state.status === "in") { store.set("bodgeKnown", 1); mode = "in"; typed = { email: state.user.email }; }
+      drawn = JSON.stringify([state.status, state.user, full && state.orders, mode, reset]);
+      el.innerHTML = state.status === "off" ? `<p>Ordering is taking a break. Check back soon.</p>` : state.status === "in" && !reset ? inside(state) : form();
+      if (!opened) opened = performance.now();
+    };
+    el.addEventListener("input", e => { if (e.target.name in { name: 1, email: 1 }) typed[e.target.name] = e.target.value; });
+    el.addEventListener("click", async e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.mode) { mode = b.dataset.mode; draw(); el.querySelector(`[data-mode=${mode}]`).focus(); return; }
+      if ("eye" in b.dataset) { const i = el.querySelector("[name=password]"), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", (show ? "Hide" : "Show") + " password"); return; }
+      try {
+        if ("share" in b.dataset) { const how = await A.share(); if (how) say(how === "copied" ? "Link copied. Send it to a friend." : "Shared."); }
+        if ("out" in b.dataset) { b.disabled = true; await A.signOut(); }
+        if ("forgot" in b.dataset) { const m = typed.email || ""; if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { say("Type your email first.", true); el.querySelector("[name=email]").focus(); return; } b.disabled = true; await A.forgot(m); say("We got your request. We’ll email you a link to choose a new password."); }
+      } catch (err) { console.error(err); b.disabled = false; say("That didn’t work. Try again.", true); }
+    });
+    el.addEventListener("submit", async e => {
+      e.preventDefault(); const f = e.target.elements, btn = e.target.querySelector("[type=submit]"), was = btn.textContent, email = f.email.value.trim(), pw = f.password.value;
+      const wrong = (field, t) => { say(t, true); f[field]?.focus(); };
+      if (f.name?.tagName === "INPUT" && !f.name.value.trim()) return wrong("name", SAID["bad-name"]);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return wrong("email", SAID["bad-email"]);
+      if (!pw) return wrong("password", "Type your password."); if ((reset || mode === "up") && pw.length < 8) return wrong("password", "Use 8 characters or more for your password.");
+      btn.disabled = true; btn.textContent = "One moment…"; say("");
+      try { if (reset) await A.newPassword(email, pw); else if (mode === "up") await A.signUp(f.name.value, email, pw, f.bx.value); else await A.signIn(email, pw); if (full) el.querySelector("h3")?.scrollIntoView({ block: "nearest" }); }
+      catch (err) {
+        if (err.message === "have-account") { mode = "in"; typed.email = email; draw(); say(SAID["have-account"]); el.querySelector("[name=password]").focus(); return; }
+        btn.disabled = false; btn.textContent = was; say(SAID[err.message] || "We couldn’t reach the server. Try again in a moment.", true); if (/login|password/.test(err.message)) f.password.select();
+      }
+    });
+    listeners.add(() => draw()); draw(true);
+  }
+
+  // ---------- the drawer on every page ----------
+  const side = document.createElement("aside"); side.id = "acct"; side.className = "cart"; side.inert = true; side.setAttribute("aria-label", "Account");
+  side.innerHTML = `<div class="cart-head"><h2>Account</h2><button class="x" type="button" aria-label="Close account">×</button></div><div class="acct"></div>`;
+  const shade = document.createElement("div"); shade.className = "backdrop"; document.body.append(shade, side);
+  let from = null; const root = document.getElementById("root"), btn = document.getElementById("accountBtn");
+  function openDrawer() { if (side.classList.contains("open")) return; from = document.activeElement; side.inert = false; side.classList.add("open"); shade.classList.add("show"); if (root) root.inert = true; side.querySelector(".x").focus(); }
+  function closeDrawer() { side.inert = true; side.classList.remove("open"); shade.classList.remove("show"); if (root) root.inert = false; if (location.hash === "#account") history.replaceState(null, "", location.pathname + location.search); from?.focus?.({ preventScroll: true }); }
+  side.querySelector(".x").onclick = shade.onclick = closeDrawer; addEventListener("keydown", e => { if (e.key === "Escape" && side.classList.contains("open")) closeDrawer(); });
+  use(store.get(KEEP)); mount(side.querySelector(".acct"), true);
+  if (btn) { btn.onclick = openDrawer; A.onChange(s => { btn.hidden = s.status === "off"; btn.textContent = s.status === "in" ? s.user.name.split(" ")[0].slice(0, 12) : "Sign in"; btn.setAttribute("aria-label", s.status === "in" ? "Your account" : "Sign in or create an account"); }); }
+  if (resetting || location.hash === "#account") openDrawer();
+  addEventListener("hashchange", () => { if (readReset()) { listeners.forEach(f => f(state)); openDrawer(); } else if (location.hash === "#account") openDrawer(); });
+  addEventListener("storage", e => { if (e.key === KEEP) { const d = store.get(KEEP); if (JSON.stringify(d?.user) !== JSON.stringify(state.user)) use(d); } });   // signed in or out in another tab
+  refresh();
 })();

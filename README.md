@@ -1,6 +1,6 @@
 # Bodge
 
-Cheap hardware, built by hand. A static store hosted on GitHub Pages, with no build step.
+Cheap hardware, built by hand. Hosted on Cloudflare Pages, with no build step.
 
 - `site.js` writes the pages, `styles.css` styles them, `app.js` runs the home page and cart.
 - `dots.js` is the dot-grid lettering: the logo, the big sign that spells what you type, and the price.
@@ -26,7 +26,8 @@ Keyboards, macropads and custom builds have their own sections. Anything else yo
 
 Then commit and push, and the site updates in about a minute.
 
-## Turn on orders and accounts
-Orders, signups and share links all go through Formspree (`orderEndpoint` in `config.js`): each email has a `bodge_data` block.
-Customers make an account (kept in their browser), share their link to unlock ordering, and get 10% off one order once a friend makes an account with it.
-Your Mac turns those emails into order folders and works out who has a reward: see `../order-link/SETUP.md`.
+## Orders and accounts
+- `functions/api/[[path]].js` is the server (Cloudflare Pages Functions). It needs a D1 database bound to the project as `DB`, and makes its own tables.
+- `account.js` is the sign-in form, the account drawer and share links. `admin.html` and `admin.js` are the shop's private page.
+- Orders are saved in the database and also emailed through Formspree (`orderEndpoint` in `config.js`).
+- Customers share their link to unlock ordering, and get 10% off one order once a friend makes an account with it.

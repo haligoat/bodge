@@ -1,0 +1,192 @@
+// The account server: a Cloudflare Pages Function with a D1 database bound as DB. Everything under /api/ lands here.
+// Passwords never arrive: the browser sends a key made from the password (see account.js), and only a salted hash of that is kept.
+// The shop's own account is the one row with admin = 1. Nothing here can set that: it is put in the database by hand (accounts/owner.mjs).
+const DAY = 864e5, YEAR = 365 * DAY, COOKIE = "__Host-bodge";
+const STATUS = ["new", "emailed", "paid", "building", "shipped", "done", "cancelled"];
+export const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, inbox TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, ref TEXT, shared INTEGER NOT NULL DEFAULT 0, admin INTEGER NOT NULL DEFAULT 0, bot INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '', net TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, seen INTEGER NOT NULL)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON users (admin) WHERE admin = 1`,
+  `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, renewed INTEGER NOT NULL, expires INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user INTEGER NOT NULL, code TEXT NOT NULL, email TEXT NOT NULL, at INTEGER NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, notes TEXT NOT NULL, total REAL NOT NULL, items TEXT NOT NULL, discount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'new')`,
+  `CREATE TABLE IF NOT EXISTS tries (k TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS removed (at INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, why TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS tries_k ON tries (k, at)`, `CREATE INDEX IF NOT EXISTS users_ref ON users (ref)`, `CREATE INDEX IF NOT EXISTS users_net ON users (net, created)`, `CREATE INDEX IF NOT EXISTS orders_user ON orders (user)`,
+];
+const ready = new WeakMap();
+const setup = db => { if (!ready.has(db)) ready.set(db, db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready.delete(db); throw e; })); return ready.get(db); };
+
+class Stop extends Error { constructor(status, error) { super(error); this.status = status; } }
+const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("");
+const sha = async s => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const letters = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
+const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % b.length); return d === 0; };
+const text = (v, max) => (typeof v === "string" ? v : "").replace(/[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, max);
+const mail = v => { const e = text(v, 120).toLowerCase(); if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) throw new Stop(400, "bad-email"); return e; };
+const keyOf = v => { if (!/^[0-9a-f]{64}$/.test(v)) throw new Stop(400, "bad-password"); return v; };
+
+/** The inbox an address really delivers to, so one person can't make many accounts with aliases. account.js has the same function: keep them equal. */
+export function inboxOf(email) {
+  let [, a, d] = email.trim().toLowerCase().match(/^(.*)@(.*)$/) || [, email, ""];
+  d = { "googlemail.com": "gmail.com", "protonmail.com": "proton.me", "pm.me": "proton.me", "me.com": "icloud.com", "mac.com": "icloud.com" }[d] || d;
+  a = a.split("+")[0];
+  if (d === "gmail.com") a = a.replace(/\./g, "");
+  if (d === "proton.me") a = a.replace(/[._-]/g, "");
+  if (/^(yahoo\.|ymail\.com|rocketmail\.com)/.test(d)) a = a.split("-")[0];
+  return a + "@" + d;
+}
+
+// ---------- bots ----------
+const THROWAWAY = /(^|\.)(mailinator\.com|guerrillamail\.(com|net|org|biz|de|info)|guerrillamailblock\.com|sharklasers\.com|grr\.la|10minutemail\.(com|net)|temp-mail\.(org|io)|tempmail\.(com|net|dev|plus)|tempmailo\.com|tempail\.com|throwawaymail\.com|yopmail\.(com|net|fr)|trashmail\.(com|de|net)|getnada\.com|nada\.email|dispostable\.com|maildrop\.cc|mailnesia\.com|mintemail\.com|fakeinbox\.com|emailondeck\.com|moakt\.(com|cc)|mohmal\.com|spamgourmet\.com|mailcatch\.com|discard\.email|burnermail\.io|inboxkitten\.com|mail\.tm|1secmail\.(com|net|org)|tmpmail\.(org|net)|minuteinbox\.com|dropmail\.me|33mail\.com)$/;
+/** Can this domain get email at all? Only the domain is looked up. If the lookup itself fails, the answer is yes. */
+async function getsMail(domain) {
+  try {
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?type=MX&name=${encodeURIComponent(domain)}`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(2500) }), d = await r.json();
+    if (d.Status === 3) return false;                                       // no such domain
+    const mx = (d.Answer || []).filter(a => a.type === 15).map(a => a.data.trim());
+    return !(mx.length && mx.every(m => /^\d+\s+\.$/.test(m)));              // "0 ." means: we take no email
+  } catch { return true; }
+}
+/** Small hints that add up. Two points or more: flagged, and removed after a day unless they order or the shop says they are real. */
+function hints(form, name, near) {
+  const w = [];
+  if (!(form.ms >= 2500)) w.push([1, "filled in too fast"]);
+  if (!(form.moves >= 3)) w.push([1, "no typing or clicks"]);
+  if (near >= 3) w.push([near >= 6 ? 2 : 1, `${near + 1} sign-ups from one network in a day`]);
+  if (/https?:|www\.|\.(com|ru|xyz|top|click)\b|[<>{}[\]]/i.test(name)) w.push([2, "a link or code as a name"]);
+  if (/[bcdfghjklmnpqrstvwxz]{7}/i.test(name) || /[a-z][A-Z][a-z]*[A-Z][a-z]*[A-Z]/.test(name)) w.push([1, "a random-looking name"]);
+  return { bot: w.reduce((s, x) => s + x[0], 0), why: w.map(x => x[1]).join(", ") };
+}
+const FLAGGED = "bot >= 2 AND admin = 0", REAL = "bot < 2";
+
+export async function onRequest({ request, env }) {
+  const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers });
+  try {
+    const db = env.DB; if (!db) throw new Stop(503, "no-database");
+    await setup(db);
+    const url = new URL(request.url), now = Date.now(), ip = request.headers.get("cf-connecting-ip") || "local", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+    const q = (sql, ...a) => db.prepare(sql).bind(...a);
+    const route = request.method + " " + url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
+    let body = {};
+    if (request.method === "POST") {
+      // Only this site's own pages may change anything.
+      if (request.headers.get("origin") !== url.origin || !(request.headers.get("content-type") || "").startsWith("application/json")) throw new Stop(403, "wrong-site");
+      const raw = await request.text(); if (raw.length > 300000) throw new Stop(413, "too-big");
+      try { body = JSON.parse(raw) || {}; } catch { throw new Stop(400, "bad-json"); }
+    } else if (request.method !== "GET") throw new Stop(405, "bad-method");
+
+    // ---------- who is asking ----------
+    const setCookie = (v, age) => headers.append("set-cookie", `${COOKIE}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`);
+    const token = (request.headers.get("cookie") || "").match(/(?:^|;\s*)__Host-bodge=([0-9a-f]{64})/)?.[1];
+    let me = null;
+    if (token) {
+      const t = await sha(token);
+      me = await q("SELECT u.*, s.renewed FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ?", t, now).first();
+      if (me && now - me.renewed > DAY) {   // every visit pushes the sign-out date back a year
+        await db.batch([q("UPDATE sessions SET renewed = ?, expires = ? WHERE token = ?", now, now + YEAR, t), q("UPDATE users SET seen = ? WHERE id = ?", now, me.id)]);
+        setCookie(token, YEAR / 1000);
+      }
+    }
+    const signIn = async id => { const t = random(32); await db.batch([q("INSERT INTO sessions (token, user, renewed, expires) VALUES (?, ?, ?, ?)", await sha(t), id, now, now + YEAR), q("UPDATE users SET seen = ? WHERE id = ?", now, id), q("DELETE FROM sessions WHERE expires < ?", now)]); setCookie(t, YEAR / 1000); };
+    const user = () => { if (!me) throw new Stop(401, "signed-out"); return me; };
+    const admin = () => { if (!user().admin) throw new Stop(403, "not-admin"); return me; };
+    /** Stops guessing and flooding: at most `max` tries per key in the given minutes. */
+    const limit = async (k, max, mins) => {
+      const n = await q("SELECT COUNT(*) AS n FROM tries WHERE k = ? AND at > ?", k, now - mins * 6e4).first();
+      if (n.n >= max) throw new Stop(429, "slow-down");
+      await db.batch([q("INSERT INTO tries (k, at) VALUES (?, ?)", k, now), q("DELETE FROM tries WHERE at < ?", now - DAY)]);
+    };
+    const drop = (id, why) => [q("INSERT INTO removed (at, name, email, why) SELECT ?, name, email, ? FROM users WHERE id = ?", now, why, id), q("DELETE FROM sessions WHERE user = ?", id), q("DELETE FROM resets WHERE user = ?", id), q("DELETE FROM users WHERE id = ? AND admin = 0", id)];
+    /** Clears out flagged accounts that are a day old and never ordered. */
+    const sweep = async () => {
+      const { results } = await q(`SELECT id, why FROM users u WHERE ${FLAGGED} AND created < ? AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user = u.id) LIMIT 10`, now - DAY).all();
+      await db.batch([...results.flatMap(r => drop(r.id, "bot: " + r.why)), q("DELETE FROM removed WHERE at < ?", now - 30 * DAY), q("UPDATE users SET net = '' WHERE net <> '' AND created < ?", now - DAY)]);
+    };
+    const who = async id => {
+      const u = await q(`SELECT u.*, (SELECT COUNT(*) FROM users f WHERE f.ref = u.code AND f.${REAL}) AS friends, (SELECT COUNT(*) FROM orders o WHERE o.user = u.id AND o.discount > 0 AND o.status <> 'cancelled') AS used FROM users u WHERE u.id = ?`, id).first();
+      const { results } = await q("SELECT id, at, name, address, total, items, discount, status FROM orders WHERE user = ? ORDER BY at DESC LIMIT 30", id).all();
+      return { user: { name: u.name, email: u.email, code: u.code, shared: !!u.shared, admin: !!u.admin, friends: u.friends, reward: u.friends > 0 && !u.used }, last: results[0] ? { name: results[0].name, address: results[0].address } : null,
+        orders: results.map(o => ({ id: o.id, at: o.at, total: o.total, discount: o.discount, status: o.status, items: JSON.parse(o.items).map(i => ({ name: i.name, qty: i.qty })) })) };
+    };
+
+    switch (route) {
+      case "GET me": return reply(me ? await who(me.id) : { user: null });
+
+      case "POST signup": {
+        const name = text(body.name, 80), email = mail(body.email), inbox = inboxOf(email), key = keyOf(body.key); if (!name) throw new Stop(400, "bad-name");
+        await limit("in:" + net, 40, 15);
+        const old = await q("SELECT * FROM users WHERE inbox = ?", inbox).first();
+        if (old) {   // already a customer: the right password just signs them in
+          await limit(`in:${net}:${inbox}`, 8, 15);
+          if (!same(await sha(old.salt + key), old.hash)) throw new Stop(409, "have-account");
+          await signIn(old.id); return reply(await who(old.id));
+        }
+        await limit("new:" + net, 10, 60);
+        if (body.website || body.auto) throw new Stop(400, "bot");          // filled the box people can't see, or a browser driven by a script
+        const domain = email.split("@")[1]; if (THROWAWAY.test(domain)) throw new Stop(400, "throwaway-email");
+        if (!env.LOCAL && !(await getsMail(domain))) throw new Stop(400, "no-such-email");
+        await sweep();
+        const near = (await q("SELECT COUNT(*) AS n FROM users WHERE net = ? AND created > ?", net, now - DAY).first()).n, { bot, why } = hints(body, name, near);
+        const salt = random(16), ref = /^[A-Z2-9]{8}$/.test(body.ref) ? (await q("SELECT code FROM users WHERE code = ?", body.ref).first())?.code ?? null : null;
+        const r = await q("INSERT INTO users (code, name, email, inbox, salt, hash, ref, bot, why, net, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id", letters(8), name, email, inbox, salt, await sha(salt + key), ref, bot, why, net, now, now).first();
+        if (!r) throw new Stop(409, "have-account");
+        await signIn(r.id); return reply({ ...(await who(r.id)), created: bot < 2, ref });   // "created" makes the browser email the shop: not for bots
+      }
+      case "POST signin": {
+        const inbox = inboxOf(mail(body.email)), key = keyOf(body.key);
+        await limit("in:" + net, 40, 15); await limit(`in:${net}:${inbox}`, 8, 15); await limit("to:" + inbox, 60, 60);
+        const u = await q("SELECT * FROM users WHERE inbox = ?", inbox).first();
+        if (!same(await sha((u?.salt || "none") + key), u?.hash || "0".repeat(64))) throw new Stop(401, "wrong-login");
+        await signIn(u.id); return reply(await who(u.id));
+      }
+      case "POST signout": if (token) await q("DELETE FROM sessions WHERE token = ?", await sha(token)).run(); setCookie("", 0); return reply({ user: null });
+      case "POST reset": {   // the link the shop sends someone who forgot their password
+        await limit("reset:" + net, 20, 60);
+        const key = keyOf(body.key), inbox = inboxOf(mail(body.email)), t = await sha(text(body.token, 64));
+        const r = await q("SELECT r.user FROM resets r JOIN users u ON u.id = r.user WHERE r.token = ? AND r.expires > ? AND u.inbox = ?", t, now, inbox).first(); if (!r) throw new Stop(400, "bad-reset");
+        const salt = random(16);
+        await db.batch([q("UPDATE users SET salt = ?, hash = ? WHERE id = ?", salt, await sha(salt + key), r.user), q("DELETE FROM resets WHERE user = ?", r.user), q("DELETE FROM sessions WHERE user = ?", r.user)]);
+        await signIn(r.user); return reply(await who(r.user));
+      }
+      case "POST shared": await q("UPDATE users SET shared = 1 WHERE id = ?", user().id).run(); return reply(await who(me.id));
+
+      case "POST order": {
+        if (!user().shared) throw new Stop(403, "share-first");
+        const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100, items = body.items;
+        if (!name || !address || !(total >= 0 && total < 1e6) || !Array.isArray(items) || !items.length || items.length > 30) throw new Stop(400, "bad-order");
+        if (items.some(i => !i || typeof i.name !== "string" || typeof i.key !== "string" || !(i.qty >= 1 && i.qty <= 999) || !(i.price >= 0))) throw new Stop(400, "bad-order");
+        await limit("order:" + me.id, 10, 60);
+        const id = now.toString(36) + letters(8).toLowerCase();
+        // 10% off once per account, after a real friend has joined. Worked out inside the insert, so two orders at once can't both get it.
+        await q(`INSERT INTO orders (id, user, code, email, at, name, address, notes, total, items, discount) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+          CASE WHEN EXISTS (SELECT 1 FROM users WHERE ref = ?3 AND ${REAL}) AND NOT EXISTS (SELECT 1 FROM orders WHERE user = ?2 AND discount > 0 AND status <> 'cancelled') THEN 10 ELSE 0 END`,
+          id, me.id, me.code, me.email, now, name, address, notes, total, JSON.stringify(items)).run();
+        return reply({ ...(await who(me.id)), id, at: new Date(now).toISOString() });
+      }
+
+      // ---------- the shop's own page (/admin) ----------
+      case "GET admin": {
+        admin(); await sweep();
+        const [u, o, r] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT * FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200")]);
+        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, statuses: STATUS });
+      }
+      case "POST admin/status": { admin(); if (!STATUS.includes(body.status)) throw new Stop(400, "bad-status"); await q("UPDATE orders SET status = ? WHERE id = ?", body.status, text(body.id, 40)).run(); return reply({ ok: true }); }
+      case "POST admin/real": admin(); await q("UPDATE users SET bot = 0, why = '' WHERE id = ?", Number(body.id) || 0).run(); return reply({ ok: true });
+      case "POST admin/reset": {
+        admin(); const u = await q("SELECT id, email FROM users WHERE id = ?", Number(body.id) || 0).first(); if (!u) throw new Stop(404, "no-user");
+        const t = random(20); await db.batch([q("DELETE FROM resets WHERE user = ?", u.id), q("INSERT INTO resets (token, user, expires) VALUES (?, ?, ?)", await sha(t), u.id, now + 2 * DAY)]);
+        return reply({ email: u.email, link: `${url.origin}/#reset=${t}` });
+      }
+      case "POST admin/delete": {   // orders are kept: they are the shop's records
+        admin(); const id = Number(body.id) || 0; if (id === me.id) throw new Stop(400, "thats-you");
+        await db.batch(drop(id, "removed by you")); return reply({ ok: true });
+      }
+    }
+    throw new Stop(404, "not-found");
+  } catch (e) {
+    if (e instanceof Stop) return reply({ error: e.message }, e.status);
+    console.error(e); return reply({ error: "server" }, 500);
+  }
+}

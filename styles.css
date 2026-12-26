@@ -178,6 +178,10 @@ form{display:grid;gap:14px}label{font-weight:700}label>input,label>textarea{marg
 .total{display:flex;justify-content:space-between;align-items:baseline;padding-block:18px}.total strong{font-size:1.6rem;font-weight:800}
 .empty{padding-block:20px}
 .account{background:var(--grey);border-radius:12px;padding:20px;margin-block:8px 24px}.account p{margin-block:4px 14px}.account p:last-child{margin-bottom:0}.account .btn{width:100%}.account summary{cursor:pointer;padding-block:8px}.msg:empty{display:none}.msg{font-weight:700}
+.acct h3{font-size:1.3rem;margin-bottom:12px}.acct>.btn,.acct form .btn,.acct .block .btn{width:100%}.acct .who{margin:-10px 0 18px;color:var(--soft);overflow-wrap:anywhere}.acct .block{background:var(--grey);border-radius:12px;padding:20px;margin-block:18px 28px}.acct .block p{margin-bottom:14px}.acct .block .msg{margin:12px 0 0}.acct .note{margin-top:16px}.acct .textbtn{margin-top:12px}
+.seg.two{display:flex;width:100%;margin-bottom:18px}.seg.two button{flex:1}.signup small{display:block;font-weight:400;color:var(--soft);font-size:14px;margin-top:4px}.msg.bad{color:#b81200}.signup+.msg{margin-top:14px}
+.pass{position:relative;display:block;margin-top:4px;font-weight:400}.pass input{padding-right:76px}.pass .textbtn{position:absolute;right:12px;top:2px;margin:0;font-size:14px}.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.past{display:flex;justify-content:space-between;align-items:start;gap:16px;padding-block:14px;border-bottom:1px solid var(--rule);line-height:1.45;font-size:15px}.past small{display:block;color:var(--soft);font-size:14px}.tag{flex:none;background:var(--ink);color:#fff;border-radius:6px;padding:3px 9px;font-size:13px;font-weight:700}
 .backdrop{position:fixed;inset:0;z-index:15;background:rgba(17,17,17,.6);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}.backdrop.show{opacity:1;visibility:visible}
 
 /* Builders */
