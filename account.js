@@ -109,7 +109,7 @@
   };
 
   // ---------- the form and the account view ----------
-  const SAID = { "bad-email": "Check your email address.", "bad-name": "Add your name.", "wrong-login": "That email and password don’t match.", "have-account": "You already have an account with that email. Sign in with your password.", "slow-down": "Too many tries. Wait 15 minutes and try again.",
+  const SAID = { "old-version": "This is an old copy of the site. Go to bodge.pages.dev.", "bad-email": "Check your email address.", "bad-name": "Add your name.", "wrong-login": "That email and password don’t match.", "have-account": "You already have an account with that email. Sign in with your password.", "slow-down": "Too many tries. Wait 15 minutes and try again.",
     "throwaway-email": "Use an email you’ll keep. We send your order details there.", "no-such-email": "That email address can’t get mail. Check the part after the @.", "bot": "That didn’t go through. Reload the page and try again.", "bad-google": "Google sign-in didn’t work. Try again, or use your email.", "use-google": "This account signs in with Google. Use the Google button.", "bad-reset": "That link doesn’t match this email, or it has expired. Ask us for a new one." };
   const WORDS = { new: "Received", emailed: "Total emailed", paid: "Paid", building: "Being built", shipped: "Shipped", done: "Done", cancelled: "Cancelled" };
   const day = t => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

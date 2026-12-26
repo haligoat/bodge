@@ -216,6 +216,7 @@ const privacyView = legal("Privacy Policy", `${dated}
     <li><strong>Orders:</strong> as long as we need them for our records, such as repairs and taxes, even if your account is removed.</li>
     <li><strong>Network addresses</strong> from bot checks: about a day.</li>
     <li><strong>Removed accounts:</strong> the name and email stay on a removal list for about 30 days.</li>
+    <li><strong>Backup copies</strong> we keep in case something breaks: about 90 days.</li>
     <li><strong>Emails and messages:</strong> until we delete them. You can ask us to.</li>
   </ul>
 
@@ -267,7 +268,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=8", "app.js?v=txt1"], builder: ["account.js?v=8", "builder.js?v=txt1"], tiles: ["account.js?v=8", "tilebuilder.js?v=txt1"], terms: ["account.js?v=8"] };
+const pageScripts = { home: ["account.js?v=9", "app.js?v=safe1"], builder: ["account.js?v=9", "builder.js?v=safe1"], tiles: ["account.js?v=9", "tilebuilder.js?v=txt1"], terms: ["account.js?v=9"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];

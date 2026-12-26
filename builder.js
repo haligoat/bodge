@@ -89,8 +89,9 @@ function render() {
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
   $("swmix").innerHTML = pr.mixed ? Object.entries(counts).map(([id, n]) => `<span style="border-bottom:4px solid ${swColor(id)};margin-right:10px">${n} × ${window.bodgeSwitch(id).name}</span>`).join("") : "";
-  $("add").disabled = !(k + e) || bad.size > 0;
-  $("add").textContent = bad.size ? "Fix overlaps first" : "Add to cart";
+  const big = items.length > 150 || items.some(i => i.x > 40 || i.y > 20);
+  $("add").disabled = !(k + e) || bad.size > 0 || big;
+  $("add").textContent = bad.size ? "Fix overlaps first" : big ? "Too big to build" : "Add to cart";
 }
 
 // ---------- drag ----------

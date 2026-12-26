@@ -16,6 +16,7 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS uses (ord TEXT PRIMARY KEY, code TEXT NOT NULL, user INTEGER NOT NULL)`, `CREATE INDEX IF NOT EXISTS uses_code ON uses (code, user)`,
   `CREATE TABLE IF NOT EXISTS tries (k TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS removed (at INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, why TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS keys (name TEXT PRIMARY KEY, hash TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS tries_k ON tries (k, at)`, `CREATE INDEX IF NOT EXISTS users_ref ON users (ref)`, `CREATE INDEX IF NOT EXISTS users_net ON users (net, created)`, `CREATE INDEX IF NOT EXISTS orders_user ON orders (user)`,
 ];
 const ready = new WeakMap();
@@ -40,6 +41,30 @@ export function inboxOf(email) {
   if (d === "proton.me") a = a.replace(/[._-]/g, "");
   if (/^(yahoo\.|ymail\.com|rocketmail\.com)/.test(d)) a = a.split("-")[0];
   return a + "@" + d;
+}
+
+// ---------- what an order may hold ----------
+// Only known fields, checked one by one, are kept. The same limits as order-link/orders.mjs, so any order taken here can be imported on the Mac.
+const between = (v, lo, hi) => { if (typeof v !== "number" || !(v >= lo && v <= hi)) throw new Stop(400, "bad-order"); return Math.round(v * 1000) / 1000; };
+const short = v => (typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : null);
+function boardOf(b) {
+  if (typeof b !== "object" || !Array.isArray(b.layout) || !b.layout.length) throw new Stop(400, "bad-order");
+  if (b.layout.length > 150) throw new Stop(400, "too-many-keys");
+  const tiles = b.tiles == null ? null : b.tiles; if (tiles && !(Array.isArray(tiles) && tiles.length && tiles.length <= 12 && tiles.every(t => typeof t === "string" && /^[A-Z0-9]{1,3}$/.test(t)))) throw new Stop(400, "bad-order");
+  const layout = b.layout.map(i => {
+    if (!i || (i.t !== "k" && i.t !== "e")) throw new Stop(400, "bad-order");
+    const r = { t: i.t, x: between(i.x, 0, 40), y: between(i.y, 0, 20), w: between(i.w, .5, 8), h: between(i.h, .5, 8) };
+    if (short(i.sw)) r.sw = i.sw; if (typeof i.txt === "string") { r.txt = text(i.txt, 20); if (typeof i.was === "string") r.was = text(i.was, 20); }
+    return r;
+  });
+  return { ...(b.name ? { name: text(b.name, 80) } : {}), keycaps: short(b.keycaps) || "none", switch: short(b.switch), ...(tiles ? { tiles } : {}), layout };
+}
+function itemsOf(l) {
+  if (!Array.isArray(l) || !l.length || l.length > 30) throw new Stop(400, "bad-order");
+  return l.map(i => {
+    const key = text(i?.key, 80), name = text(i?.name, 300); if (!key || !name || !Number.isInteger(i.qty)) throw new Stop(400, "bad-order");
+    return { key, qty: between(i.qty, 1, 999), name, price: between(i.price, 0, 1e5), ...(i.build ? { build: boardOf(i.build) } : {}) };
+  });
 }
 
 // ---------- Google ----------
@@ -94,6 +119,8 @@ export async function onRequest({ request, env }) {
   try {
     const db = env.DB, client = env.GOOGLE_CLIENT_ID || GOOGLE; if (!db) throw new Stop(503, "no-database");
     await setup(db);
+    // Every version ever published keeps an address like 1a2b3c4d.bodge.pages.dev. Only the real one may use the customer database.
+    if (/^[^.]+\.[^.]+\.pages\.dev$/.test(new URL(request.url).hostname)) throw new Stop(410, "old-version");
     const url = new URL(request.url), now = Date.now(), ip = request.headers.get("cf-connecting-ip") || "local", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
     const q = (sql, ...a) => db.prepare(sql).bind(...a);
     const route = request.method + " " + url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
@@ -117,14 +144,14 @@ export async function onRequest({ request, env }) {
         setCookie(token, YEAR / 1000);
       }
     }
-    const signIn = async id => { const t = random(32); await db.batch([q("INSERT INTO sessions (token, user, renewed, expires) VALUES (?, ?, ?, ?)", await sha(t), id, now, now + YEAR), q("UPDATE users SET seen = ? WHERE id = ?", now, id), q("DELETE FROM sessions WHERE expires < ?", now)]); setCookie(t, YEAR / 1000); };
+    const signIn = async id => { const t = random(32); await db.batch([q("INSERT INTO sessions (token, user, renewed, expires) VALUES (?, ?, ?, ?)", await sha(t), id, now, now + YEAR), q("UPDATE users SET seen = ? WHERE id = ?", now, id), q("DELETE FROM sessions WHERE expires < ?1 OR (user = ?2 AND token NOT IN (SELECT token FROM sessions WHERE user = ?2 ORDER BY renewed DESC, rowid DESC LIMIT 20))", now, id)]); setCookie(t, YEAR / 1000); };
     const user = () => { if (!me) throw new Stop(401, "signed-out"); return me; };
     const admin = () => { if (!user().admin) throw new Stop(403, "not-admin"); return me; };
     /** Stops guessing and flooding: at most `max` tries per key in the given minutes. */
     const limit = async (k, max, mins) => {
-      const n = await q("SELECT COUNT(*) AS n FROM tries WHERE k = ? AND at > ?", k, now - mins * 6e4).first();
-      if (n.n >= max) throw new Stop(429, "slow-down");
-      await db.batch([q("INSERT INTO tries (k, at) VALUES (?, ?)", k, now), q("DELETE FROM tries WHERE at < ?", now - DAY)]);
+      // Counted and written down in one step, so a burst of tries at the same moment can't slip through.
+      const [, r] = await db.batch([q("DELETE FROM tries WHERE at < ?", now - DAY), q("INSERT INTO tries (k, at) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM tries WHERE k = ?1 AND at > ?3) < ?4 RETURNING k", k, now, now - mins * 6e4, max)]);
+      if (!r.results.length) throw new Stop(429, "slow-down");
     };
     const drop = (id, why) => [q("INSERT INTO removed (at, name, email, why) SELECT ?, name, email, ? FROM users WHERE id = ?", now, why, id), q("DELETE FROM sessions WHERE user = ?", id), q("DELETE FROM resets WHERE user = ?", id), q("DELETE FROM google WHERE user = ?", id), q("DELETE FROM users WHERE id = ? AND admin = 0", id)];
     /** Clears out flagged accounts that are a day old and never ordered. */
@@ -145,6 +172,10 @@ export async function onRequest({ request, env }) {
       if (!c || !c.live) throw new Stop(400, "no-code"); if (c.ends && c.ends <= now) throw new Stop(400, "code-over"); if (c.mine) throw new Stop(400, "code-used"); if (c.most && c.n >= c.most) throw new Stop(400, "code-gone");
       if (c.percent <= 10 && (await who(me.id)).user.reward) throw new Stop(400, "code-smaller");
       return c.percent;
+    };
+    const copy = async () => {
+      const r = await db.batch([q("SELECT id, code, name, email, inbox, ref, shared, admin, bot, why, created, seen FROM users ORDER BY id"), q("SELECT * FROM orders ORDER BY at, id"), q("SELECT * FROM codes ORDER BY code"), q("SELECT * FROM uses ORDER BY ord"), q("SELECT * FROM google ORDER BY sub"), q("SELECT * FROM removed ORDER BY at")]);
+      return { kind: "bodge-backup", v: 1, at: new Date(now).toISOString(), users: r[0].results, orders: r[1].results, codes: r[2].results, uses: r[3].results, google: r[4].results, removed: r[5].results };
     };
     switch (route) {
       case "GET me": return reply({ ...(me ? await who(me.id) : { user: null }), google: client || null });
@@ -212,9 +243,11 @@ export async function onRequest({ request, env }) {
 
       case "POST order": {
         if (!user().shared) throw new Stop(403, "share-first");
-        const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100, items = body.items;
-        if (!name || !address || !(total >= 0 && total < 1e6) || !Array.isArray(items) || !items.length || items.length > 30) throw new Stop(400, "bad-order");
-        if (items.some(i => !i || typeof i.name !== "string" || typeof i.key !== "string" || !(i.qty >= 1 && i.qty <= 999) || !(i.price >= 0))) throw new Stop(400, "bad-order");
+        const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100, items = JSON.stringify(itemsOf(body.items));
+        if (!name || !address || typeof body.total !== "number" || !(total >= 0 && total < 1e6)) throw new Stop(400, "bad-order");
+        // Sent twice, by a double tap or a lost connection: the first one counts.
+        const twin = await q("SELECT id, at FROM orders WHERE user = ? AND at > ? AND items = ? AND address = ? AND notes = ? AND total = ? AND status <> 'cancelled' AND COALESCE((SELECT code FROM uses WHERE ord = orders.id), '') = ?", me.id, now - 10 * 6e4, items, address, notes, total, tidy(body.promo)).first();
+        if (twin) return reply({ ...(await who(me.id)), id: twin.id, at: new Date(twin.at).toISOString(), again: true });
         await limit("order:" + me.id, 10, 60);
         const id = now.toString(36) + letters(8).toLowerCase(), promo = tidy(body.promo); if (promo) await check(promo);
         // 10% off once per account, after a real friend has joined. Worked out inside the insert, so two orders at once can't both get it.
@@ -222,16 +255,26 @@ export async function onRequest({ request, env }) {
         await db.batch([q(`INSERT INTO uses (ord, code, user) SELECT ?4, c.code, ?2 FROM codes c WHERE ${USABLE}`, promo, me.id, now, id), q(`INSERT INTO orders (id, user, code, email, at, name, address, notes, total, items, discount) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
           CASE WHEN ?11 <> '' THEN (SELECT percent FROM codes WHERE code = ?11) WHEN EXISTS (SELECT 1 FROM users WHERE ref = ?3 AND ${REAL}) AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user = ?2 AND ${SPENT}) THEN 10 ELSE 0 END
           WHERE ?11 = '' OR EXISTS (SELECT 1 FROM uses WHERE ord = ?1)`,
-          id, me.id, me.code, me.email, now, name, address, notes, total, JSON.stringify(items), promo)]);
+          id, me.id, me.code, me.email, now, name, address, notes, total, items, promo)]);
         if (promo && !await q("SELECT 1 AS y FROM orders WHERE id = ?", id).first()) throw new Stop(400, "code-gone");
         return reply({ ...(await who(me.id)), id, at: new Date(now).toISOString() });
       }
 
+      // ---------- backups ----------
+      // Everything except passwords and sign-ins, for the owner or the Mac's daily backup (backup/backup.mjs). The key can only read.
+      case "GET backup": {
+        await limit("backup:" + net, 30, 60); const key = (request.headers.get("authorization") || "").match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+        const k = key && await q("SELECT hash FROM keys WHERE name = 'backup'").first(); if (!k || !same(await sha(key), k.hash)) throw new Stop(401, "bad-key");
+        await q("UPDATE keys SET used = ? WHERE name = 'backup'", now).run(); return reply(await copy());
+      }
+      case "GET admin/backup": admin(); return reply(await copy());
+      case "POST admin/backup-key": { admin(); const t = random(32); await q("INSERT INTO keys (name, hash, created) VALUES ('backup', ?1, ?2) ON CONFLICT (name) DO UPDATE SET hash = ?1, created = ?2, used = 0", await sha(t), now).run(); return reply({ key: t }); }
+
       // ---------- the shop's own page (/admin) ----------
       case "GET admin": {
         admin(); await sweep();
-        const [u, o, r, c] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT *, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200"), q("SELECT * FROM codes ORDER BY created DESC")]);
-        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, codes: c.results, statuses: STATUS });
+        const [u, o, r, c, b] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT *, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200"), q("SELECT * FROM codes ORDER BY created DESC"), q("SELECT created, used FROM keys WHERE name = 'backup'")]);
+        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, codes: c.results, backup: b.results[0] || null, statuses: STATUS });
       }
       case "POST admin/status": { admin(); if (!STATUS.includes(body.status)) throw new Stop(400, "bad-status"); await q("UPDATE orders SET status = ? WHERE id = ?", body.status, text(body.id, 40)).run(); return reply({ ok: true }); }
       case "POST admin/code": {
