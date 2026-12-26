@@ -4,6 +4,11 @@ window.BODGE = {
   // 2. Paste its endpoint here, e.g. "https://formspree.io/f/abcdwxyz"
   orderEndpoint: "https://formspree.io/f/xbgovbpn",
   currency: "USD",
+  // Sales tax, only for orders that stay in California. OFF while since is null: you may only collect it with a California seller's permit.
+  // To turn it on, put the time (UTC) here, like "2027-01-05T00:00:00Z". Older orders never get it.
+  // Rates in percent, from cdtfa.ca.gov, in force since Oct 1 2026 (they can change every quarter):
+  // home: Santa Clara County, for meet-ups and parcels inside it. state: shipped anywhere else in California. A shop this small doesn't owe the other cities' extra tax.
+  tax: { since: null, home: 9.75, state: 7.25 },
   // Custom board pricing. Edit the numbers here, and add the old ones to `was` at the bottom so orders already sent keep their price.
   build: {
     // MX-style switches. Micro Center ones were found by web search Dec 20 2026 (stock varies by store, unconfirmed).
@@ -107,8 +112,11 @@ window.bodgePrice = (layout, keycaps, switchId, tiles, at) => {
 };
 /** qty of one build: `sum` is for all of them. */
 window.bodgeLine = (b, qty, at) => { const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at), sets = Math.ceil(qty / (pr.batch || 5)); const cost = pr.parts ? pr.cost * qty - (pr.stock ? 0 : (qty - sets) * (pr.parts.pcb + pr.parts.ship)) : 0; return { ...pr, sum: bodgeCents(sets * pr.total + (qty - sets) * pr.again), costs: bodgeCents(cost) }; };
-/** What the customer pays: the discount comes off the things, not the shipping. */
-window.bodgeBill = (goods, percent, ship) => bodgeCents(bodgeCents(goods * (100 - (percent || 0)) / 100) + (ship || 0));
+/** What the customer pays: the discount comes off the things, not the shipping. tax: the key of the order's tax line, if it has one. */
+const bodgeOff = (goods, percent) => bodgeCents(goods * (100 - (percent || 0)) / 100);
+/** Sales tax in dollars. key: the order's tax line, which keeps the rate of its day. It goes on the build after the discount, and on the box, not on postage. */
+window.bodgeTaxDue = (goods, percent, key) => { const m = window.bodgeIsTax(key) && key.split(":"); return m ? bodgeCents((bodgeOff(goods, percent) + +m[2]) * m[1] / 100) : 0; };
+window.bodgeBill = (goods, percent, ship, tax) => bodgeCents(bodgeOff(goods, percent) + (ship || 0) + window.bodgeTaxDue(goods, percent, tax));
 
 /** The time to look an order's price up at. Shipping and the Dec 26 prices went live together, so the shipping line, not the clock, says which list an order from around then used. */
 window.bodgeWhen = o => { const t = +new Date(o.at || Date.now()), split = +new Date(window.BODGE.build.was[2][0]); return new Date(o.items.some(i => window.bodgeIsShip(i?.key)) ? Math.max(t, split) : Math.min(t, split - 1)); };

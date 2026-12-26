@@ -108,8 +108,8 @@ window.BodgeBoard = (() => {
   /** The line under a price: what getting it there costs, once we know the ZIP code (typed in the cart, kept in this browser). */
   function shipNote(L) {
     const el = document.getElementById("shipNote"); let zip = ""; try { zip = JSON.parse(localStorage.getItem("bodgeShip") || "{}").zip || ""; } catch {}
-    const way = L.length && window.bodgeShip(zip, [{ layout: L, qty: 1 }])?.options[0];
-    el.textContent = !way ? "Plus shipping. Near Cupertino, meeting up is free." : way.price ? `Plus ${money(way.price)} shipping to ${zip}.` : "No shipping: meeting up near you is free.";
+    const q = L.length ? window.bodgeShip(zip, [{ layout: L, qty: 1 }]) : null, way = q?.options[0], tax = way && window.bodgeTax(zip, way.id, q.parcel.boxes);
+    el.textContent = !way ? "Plus shipping. Near Cupertino, meeting up is free." : way.price ? `Plus ${money(way.price)} shipping to ${zip}${tax ? ", and sales tax" : ""}.` : `${tax ? "Plus sales tax. " : ""}No shipping: meeting up near you is free.`;
   }
   /** Saves a build and opens the cart. */
   function addBuild(build) {

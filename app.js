@@ -203,7 +203,7 @@ $("zip").value = ship.zip;
 const cartLines = () => { const all = builds(); return Object.entries(cart).map(([k, qty]) => ({ layout: all[k.slice(6)]?.layout, qty })).filter(l => l.layout); };
 const cartSum = () => r2(Object.entries(cart).reduce((s, [id, q]) => s + (item(id, q)?.sum || 0), 0));
 /** The options for this cart and ZIP, and the one picked. */
-const quote = () => { const q = window.bodgeShip(ship.zip, cartLines()); return q && { ...q, way: q.options.find(o => o.id === ship.way) || q.options[0] }; };
+const quote = () => { const q = window.bodgeShip(ship.zip, cartLines()); if (!q) return null; const way = q.options.find(o => o.id === ship.way) || q.options[0]; return { ...q, way, tax: window.bodgeTax(q.zip, way.id, q.parcel.boxes) }; };
 function renderWays() {
   const q = quote(), box = $("ways"), full = ship.zip.length === 5, was = document.activeElement?.closest?.("#ways") && document.activeElement.value;
   $("zipMsg").textContent = full && !window.bodgeZip(ship.zip) ? "We can’t find that ZIP code. Check the numbers." : "";
@@ -215,7 +215,7 @@ function renderWays() {
 const percentOff = () => promo ? promo.percent : account.state.user?.reward && canOrder() ? 10 : 0;
 function renderTotals(q = quote()) {
   const goods = cartSum(), off = percentOff(), less = r2(goods - window.bodgeBill(goods, off)), row = (a, b, c = "") => `<div${c && ` class="${c}"`}><dt>${a}</dt><dd>${b}</dd></div>`;
-  $("cartTotals").innerHTML = row(Object.values(cart).reduce((a, b) => a + b, 0) === 1 ? "Your build" : "Your builds", fmt(goods)) + (off ? row(promo ? `Code ${esc(promo.promo)}, ${off}% off` : `Friend joined, ${off}% off`, "−" + fmt(less)) : "") + row(q?.way.id === "local" ? "Local meet-up" : "Shipping", q ? q.way.price ? fmt(q.way.price) : "Free" : "Add your ZIP code") + row("Total", fmt(window.bodgeBill(goods, off, q?.way.price)) + (q ? "" : "<small>plus shipping</small>"), "sum");
+  $("cartTotals").innerHTML = row(Object.values(cart).reduce((a, b) => a + b, 0) === 1 ? "Your build" : "Your builds", fmt(goods)) + (off ? row(promo ? `Code ${esc(promo.promo)}, ${off}% off` : `Friend joined, ${off}% off`, "−" + fmt(less)) : "") + row(q?.way.id === "local" ? "Local meet-up" : "Shipping", q ? q.way.price ? fmt(q.way.price) : "Free" : "Add your ZIP code") + (q?.tax ? row(q.tax.name, fmt(window.bodgeTaxDue(goods, off, q.tax.key))) : "") + row("Total", fmt(window.bodgeBill(goods, off, q?.way.price, q?.tax?.key)) + (q ? "" : `<small>plus shipping${window.BODGE.tax.since ? " and any tax" : ""}</small>`), "sum");
 }
 const keepShip = () => { try { localStorage.setItem("bodgeShip", JSON.stringify(ship)); } catch {} };
 $("zip").addEventListener("input", () => { const v = $("zip").value.replace(/\D/g, "").slice(0, 5); if ($("zip").value !== v) $("zip").value = v; ship = { zip: v, way: ship.way }; if (v.length === 5 || !v) keepShip(); renderWays(); });
@@ -294,8 +294,8 @@ $("orderForm").addEventListener("submit", async e => {
   if (!promo && !await applyCode()) { btn.disabled = false; msg.textContent = "Fix or clear the discount code, then send again."; return; }
   try {
     const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key, qty), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(qty > 1 ? { sum: p.sum } : {}), ...(b ? { build: b } : {}) }; });
-    lines.push({ key: q.way.key, qty: 1, name: q.way.name, price: q.way.price });
-    const fields = { name: f.get("name"), address, notes: f.get("notes"), order: items.join("\n"), shipping: `${q.way.name}: ${q.way.price ? fmt(q.way.price) : "free"}`, total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
+    lines.push({ key: q.way.key, qty: 1, name: q.way.name, price: q.way.price }, ...(q.tax ? [q.tax] : []));
+    const fields = { name: f.get("name"), address, notes: f.get("notes"), order: items.join("\n"), shipping: `${q.way.name}: ${q.way.price ? fmt(q.way.price) : "free"}`, total: fmt(total) + (q.tax ? " before tax" : ""), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
     const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines, ...(promo ? { promo: promo.promo } : {}) });
     cart = {}; save(); renderCart(); $("oNotes").value = $("oCode").value = ""; promo = null; sayCode("");
     msg.textContent = `Order received${sent?.bill != null ? `: ${fmt(sent.bill)}${sent.discount ? ` with ${sent.discount}% off` : ""}` : ""}. We’ll email you to confirm it and arrange ${away ? "payment" : "payment and where to meet"}. You can see it in your account.`; msg.scrollIntoView({ block: "nearest" });

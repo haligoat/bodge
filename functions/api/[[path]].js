@@ -67,9 +67,9 @@ function boardOf(b) {
 }
 /** Checks a cart against our own prices. The browser's prices only have to match: if they don't, its page is out of date (or someone edited it). */
 function cartOf(l, total, address) {
-  if (!Array.isArray(l) || !l.length || l.length > 31) throw new Stop(400, "bad-order");
+  if (!Array.isArray(l) || !l.length || l.length > 32) throw new Stop(400, "bad-order");
   const near = (a, b) => typeof a === "number" && Math.abs(a - b) < .001, changed = new Stop(409, "price-changed"), builds = [], keys = l.map(i => text(i?.key, 80));
-  const items = l.filter((i, n) => !window.bodgeIsShip(keys[n])).map(i => {
+  const items = l.filter((i, n) => !window.bodgeIsShip(keys[n]) && !window.bodgeIsTax(keys[n])).map(i => {
     const key = text(i?.key, 80), qty = i?.qty; if (!key.startsWith("build:") || !Number.isInteger(qty) || !i.build) throw new Stop(400, "bad-order"); between(qty, 1, 99);
     const build = boardOf(i.build); if (build.tiles && !window.bodgeTilesFit(build.tiles, build.layout)) throw new Stop(400, "bad-order");
     const line = window.bodgeLine(build, qty); if (!near(i.price, line.total) || (qty > 1 && !near(i.sum ?? i.price * qty, line.sum))) throw changed;
@@ -78,10 +78,11 @@ function cartOf(l, total, address) {
   const ships = l.filter((i, n) => window.bodgeIsShip(keys[n])); if (!items.length) throw new Stop(400, "bad-order"); if (ships.length !== 1) throw changed;
   const [, id, zip] = ships[0].key.split(":"), way = window.bodgeShip(zip, builds)?.options.find(o => o.id === id); if (!way || (id !== "local" && !address.includes(zip))) throw new Stop(400, "bad-address");
   const goods = items.reduce((s, i) => s + (i.sum ?? i.price * i.qty), 0); if (!near(ships[0].price, way.price) || !near(total, Math.round((goods + way.price) * 100) / 100)) throw changed;
-  return [...items, { key: way.key, qty: 1, name: `${way.name}${id === "local" ? "" : " to " + zip}`, price: way.price }];
+  const tax = window.bodgeTax(zip, id, window.bodgeParcel(builds).boxes), taxes = keys.filter(window.bodgeIsTax); if (taxes.length !== (tax ? 1 : 0) || (tax && taxes[0] !== tax.key)) throw changed;
+  return [...items, { key: way.key, qty: 1, name: `${way.name}${id === "local" ? "" : " to " + zip}`, price: way.price }, ...(tax ? [tax] : [])];
 }
 /** What the customer pays in the end. Older orders have no shipping line: it was added by email. */
-const billOf = o => { const ship = o.items.find(i => window.bodgeIsShip(i?.key))?.price; return { ship: ship ?? null, bill: window.bodgeBill(o.total - (ship || 0), o.discount, ship) }; };
+const billOf = o => { const ship = o.items.find(i => window.bodgeIsShip(i?.key))?.price, tax = o.items.find(i => window.bodgeIsTax(i?.key))?.key, goods = o.total - (ship || 0); return { ship: ship ?? null, tax: window.bodgeTaxDue(goods, o.discount, tax), bill: window.bodgeBill(goods, o.discount, ship, tax) }; };
 
 // ---------- Google ----------
 let certs = { at: 0, keys: [] };
@@ -179,7 +180,7 @@ export async function onRequest({ request, env }) {
       const u = await q(`SELECT u.*, (SELECT COUNT(*) FROM users f WHERE f.ref = u.code AND f.${REAL}) AS friends, (SELECT COUNT(*) FROM orders o WHERE o.user = u.id AND ${SPENT}) AS used FROM users u WHERE u.id = ?`, id).first();
       const { results } = await q("SELECT id, at, name, address, total, items, discount, status, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders WHERE user = ? ORDER BY at DESC LIMIT 30", id).all();
       return { user: { name: u.name, email: u.email, code: u.code, shared: !!u.shared, admin: !!u.admin, friends: u.friends, reward: u.friends > 0 && !u.used }, last: results[0] ? { name: results[0].name, address: results[0].address } : null,
-        orders: results.map(o => { const items = JSON.parse(o.items).filter(Boolean); return { id: o.id, at: o.at, total: o.total, ...billOf({ ...o, items }), discount: o.discount, promo: o.promo, status: o.status, way: items.find(i => window.bodgeIsShip(i?.key))?.name || null, items: items.filter(i => !window.bodgeIsShip(i?.key)).map(i => ({ name: i.name, qty: i.qty })) }; }) };
+        orders: results.map(o => { const items = JSON.parse(o.items).filter(Boolean); return { id: o.id, at: o.at, total: o.total, ...billOf({ ...o, items }), discount: o.discount, promo: o.promo, status: o.status, way: items.find(i => window.bodgeIsShip(i?.key))?.name || null, items: items.filter(i => !window.bodgeIsShip(i?.key) && !window.bodgeIsTax(i?.key)).map(i => ({ name: i.name, qty: i.qty })) }; }) };
     };
 
     /** The percent a code gives this customer, or a refusal saying why not. */
@@ -306,6 +307,10 @@ export async function onRequest({ request, env }) {
         admin(); const u = await q("SELECT id, email FROM users WHERE id = ?", Number(body.id) || 0).first(); if (!u) throw new Stop(404, "no-user");
         const t = random(20); await db.batch([q("DELETE FROM resets WHERE user = ?", u.id), q("INSERT INTO resets (token, user, expires) VALUES (?, ?, ?)", await sha(t), u.id, now + 2 * DAY)]);
         return reply({ email: u.email, link: `${url.origin}/#reset=${t}` });
+      }
+      case "POST admin/order-delete": {   // only a cancelled order, so a live one can't go by a slip
+        admin(); const id = text(body.id, 40), o = await q("SELECT status FROM orders WHERE id = ?", id).first(); if (!o) throw new Stop(404, "no-order"); if (o.status !== "cancelled") throw new Stop(400, "not-cancelled");
+        await db.batch([q("DELETE FROM uses WHERE ord = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1 AND status = 'cancelled')", id), q("DELETE FROM orders WHERE id = ? AND status = 'cancelled'", id)]); return reply({ ok: true });
       }
       case "POST admin/delete": {   // orders are kept: they are the shop's records
         admin(); const id = Number(body.id) || 0; if (id === me.id) throw new Stop(400, "thats-you");

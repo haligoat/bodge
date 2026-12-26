@@ -99,7 +99,7 @@
     async order(fields, data) {
       const d = await api("order", data), mine = d.orders.find(o => o.id === d.id);
       use(d);
-      await send(fields._subject, { ...fields, email: d.user.email, order_id: d.id, ...(mine ? { to_bill: money(mine.bill) } : {}), ...(mine?.discount ? { discount: `${mine.discount}% off: ${mine.promo ? "code " + mine.promo : "a friend joined"}` } : {}) }, { v: 1, kind: "order", id: d.id, code: d.user.code, email: d.user.email, at: d.at, ...data, ...(mine?.promo ? { percent: mine.discount } : {}) }).catch(console.error);
+      await send(fields._subject, { ...fields, email: d.user.email, order_id: d.id, ...(mine ? { ...(mine.tax ? { sales_tax: money(mine.tax) } : {}), to_bill: money(mine.bill) } : {}), ...(mine?.discount ? { discount: `${mine.discount}% off: ${mine.promo ? "code " + mine.promo : "a friend joined"}` } : {}) }, { v: 1, kind: "order", id: d.id, code: d.user.code, email: d.user.email, at: d.at, ...data, ...(mine?.promo ? { percent: mine.discount } : {}) }).catch(console.error);
       return mine;
     },
     /** What a discount code gives this customer: { promo, percent }. Throws with the reason if nothing. */
@@ -136,7 +136,7 @@
       if (!full) return s.shared ? `<p>Ordering as <strong>${esc(u.name)}</strong>, ${esc(u.email)}</p>${u.reward ? deal : ""}<p class="msg" role="status"></p>` : `<h3>One step left, ${esc(u.name.split(" ")[0])}</h3><p>Share your link with a friend to unlock ordering. When they make an account with it, you get 10% off one order.</p>${share("Share your link")}<p class="msg" role="status"></p>`;
       return `<h3>${esc(u.name)}</h3><p class="who">${esc(u.email)}</p>${u.admin ? `<a class="btn" href="/admin">Users and orders</a>` : ""}
         <div class="block">${deal}${share(s.shared ? "Share your link" : "Share to unlock ordering", s.shared ? "line-btn" : "")}<p class="msg" role="status"></p></div>
-        <h3>Your orders</h3>${s.orders.length ? s.orders.map(o => `<div class="past"><div><strong>${o.items.map(i => `${i.qty} x ${esc(i.name)}`).join("<br>")}</strong><small>${day(o.at)} · ${money(o.bill ?? o.total * (100 - o.discount) / 100)}${o.discount ? `, ${o.discount}% off` : ""}${o.ship == null ? " plus shipping" : ""}${o.way ? `<br>${esc(o.way)}` : ""}</small></div><span class="tag">${WORDS[o.status] || "Received"}</span></div>`).join("") : `<p>Nothing yet.</p>`}
+        <h3>Your orders</h3>${s.orders.length ? s.orders.map(o => `<div class="past"><div><strong>${o.items.map(i => `${i.qty} x ${esc(i.name)}`).join("<br>")}</strong><small>${day(o.at)} · ${money(o.bill ?? o.total * (100 - o.discount) / 100)}${o.discount ? `, ${o.discount}% off` : ""}${o.ship == null ? " plus shipping" : ""}${o.tax ? `, ${money(o.tax)} of it sales tax` : ""}${o.way ? `<br>${esc(o.way)}` : ""}</small></div><span class="tag">${WORDS[o.status] || "Received"}</span></div>`).join("") : `<p>Nothing yet.</p>`}
         <button class="textbtn" type="button" data-out>Sign out</button>`;
     };
     const draw = force => {

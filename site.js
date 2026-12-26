@@ -162,7 +162,7 @@ const termsView = legal("Terms of Service", `${dated}
   <p>Sending an order through the site is a request. It is confirmed only when we reply by email with payment details and you accept. We may decline or change an order before then, for example if a part is out of stock or a price on the site was wrong.</p>
 
   <h2>5. Prices and payment</h2>
-  <p>Prices are in US dollars. Shipping is a separate line in your cart, and we ship only within the United States. Any sales tax we have to collect is added to the final total. Prices may change, but not for an order we have already confirmed. Payment is arranged by email. We do not take card details on this website.</p>
+  <p>Prices are in US dollars. Shipping is a separate line in your cart, and we ship only within the United States. When we have to collect sales tax on an order, it is a separate line in your cart before you send it. Prices may change, but not for an order we have already confirmed. Payment is arranged by email. We do not take card details on this website.</p>
 
   <h2>6. Discounts</h2>
   <p>When a friend makes an account with your link, you get 10% off one order, once per account. Discount codes work once per customer and may have an end date or a limited number of uses. Only one discount applies to an order, and discounts have no cash value.</p>
@@ -282,7 +282,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=10", "app.js?v=ship1"], builder: ["account.js?v=10", "builder.js?v=ship1"], tiles: ["account.js?v=10", "tilebuilder.js?v=ship1"], terms: ["account.js?v=10"] };
+const pageScripts = { home: ["account.js?v=11", "app.js?v=tax1"], builder: ["account.js?v=11", "builder.js?v=ship1"], tiles: ["account.js?v=11", "tilebuilder.js?v=ship1"], terms: ["account.js?v=11"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];

@@ -1,7 +1,9 @@
-// Getting an order to its owner: free meet-ups near Cupertino, USPS everywhere else. Used by the shop, the server and order-link/orders.mjs.
+// Getting an order to its owner: free meet-ups near Cupertino, USPS everywhere else. And the sales tax line. Used by the shop, the server and order-link/orders.mjs.
 window.BODGE_SHIP = {
   // ZIP codes whose middle is within 10 miles of the middle of Cupertino (looked up Dec 26 2026).
   near: "94022 94024 94040 94041 94043 94085 94086 94087 94089 94305 94306 95002 95008 95009 95011 95014 95015 95030 95032 95036 95050 95051 95052 95053 95054 95055 95056 95070 95071 95110 95112 95113 95114 95115 95117 95118 95124 95125 95126 95128 95129 95130 95131 95134 95137 95150 95154 95155 95157 95158 95159 95161 95190 95191 95192 95194 95196".split(" "),
+  // Santa Clara County, for sales tax. ZIP codes that cross the county line count as inside.
+  county: "94022 94024 94035 94039-94043 94085-94089 94301-94306 94309 95002 95008-95009 95011 95013-95015 95020-95021 95026 95030-95033 95035-95038 95042 95044 95046 95050-95056 95070-95071 95101-95196".split(" "),
   // USPS commercial prices from Jan 17 2027, the 11% fuel charge included: one row per pound (1 to 10), zones 1 to 9.
   // You only pay these if you buy the label online (USPS Click-N-Ship or Pirate Ship, both free). The post office counter costs more.
   ground: [[8.85, 8.90, 9.16, 9.27, 9.73, 10.62, 10.78, 11.30, 11.30], [9.15, 9.21, 9.36, 9.55, 10.87, 12.61, 12.79, 13.63, 13.63], [9.66, 9.67, 10.06, 10.64, 12.60, 14.80, 15.07, 16.66, 16.66], [10.16, 10.39, 10.67, 11.60, 13.99, 16.52, 16.85, 19.07, 19.07], [10.67, 10.72, 11.04, 12.00, 14.69, 17.30, 17.69, 20.31, 20.31],
@@ -40,5 +42,12 @@ window.BODGE_SHIP = {
       { id: "ground", name: "USPS Ground Advantage", note: far ? "Tracked. Can take a few weeks this far away." : "Tracked, about 2 to 5 business days.", price: usps("ground") },
       { id: "priority", name: "USPS Priority Mail", note: far ? "Tracked. The quicker way this far away." : "Tracked, about 2 to 3 business days.", price: usps("priority") }].map(o => ({ ...o, key: `ship:${o.id}:${zip}` })) };
   };
+  /** The sales tax line of an order, or null if none is due. It holds the rate and the price of the box ("tax:9.75:1.5"); bodgeTaxDue turns it into dollars. */
+  window.bodgeTax = (zip, way, boxes, at) => {
+    const T = window.BODGE.tax, z = window.bodgeZip(zip), local = way === "local"; if (!T.since || new Date(at || Date.now()) < new Date(T.since) || !z || (!local && z.state !== "CA")) return null;
+    const rate = local || S.county.some(r => { const [a, b = a] = r.split("-"); return +zip >= +a && +zip <= +b; }) ? T.home : T.state;
+    return { key: `tax:${rate}:${local ? 0 : r2(boxes * S.box)}`, qty: 1, name: `Sales tax, ${rate}%`, price: 0 };
+  };
+  window.bodgeIsTax = key => /^tax:\d{1,2}(\.\d{1,3})?:\d{1,4}(\.\d{1,2})?$/.test(key);
   window.bodgeIsShip = key => /^ship:(local|ground|priority):\d{5}$/.test(key);
 })();
