@@ -16,7 +16,10 @@
     if (!r.ok || d.error) throw Object.assign(Error(d.error || "server"), { status: r.status });
     return d;
   }
-  const refresh = () => api("me").then(d => { state.google = d.google || null; store.set("bodgeGoogle", state.google); use(d); }).catch(e => { if (e.message === "no-database" || e.message === "no-server") { Object.assign(state, { status: "off", user: null }); listeners.forEach(f => f(state)); } });   // offline: keep showing what we had
+  // Which switches the shop has already bought: they decide the prices (config.js). The last answer is used until the new one is in.
+  cfg.have = store.get("bodgeHave") || [];
+  const setHave = have => { if (!Array.isArray(have) || have.join() === cfg.have.join()) return; cfg.have = have; store.set("bodgeHave", have); dispatchEvent(new Event("bodge:have")); };
+  const refresh = () => api("me").then(d => { setHave(d.have); state.google = d.google || null; store.set("bodgeGoogle", state.google); use(d); }).catch(e => { if (e.message === "no-database" || e.message === "no-server") { Object.assign(state, { status: "off", user: null }); listeners.forEach(f => f(state)); } });   // offline: keep showing what we had
 
   // A friend's link looks like https://site/?ref=THEIRCODE. Remember it until this person makes an account.
   const ref = new URLSearchParams(location.search).get("ref"); try { if (LETTERS.test(ref)) localStorage.setItem("bodgeRef", ref); } catch {}

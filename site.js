@@ -284,7 +284,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
-const pageScripts = { home: ["account.js?v=11", "app.js?v=tax1"], builder: ["account.js?v=11", "builder.js?v=cus1"], tiles: ["account.js?v=11", "tilebuilder.js?v=ship1"], terms: ["account.js?v=11"] };
+const pageScripts = { home: ["account.js?v=12", "app.js?v=have1"], builder: ["account.js?v=12", "builder.js?v=have1"], tiles: ["account.js?v=12", "tilebuilder.js?v=have1"], terms: ["account.js?v=12"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];

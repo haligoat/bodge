@@ -65,13 +65,15 @@ function boardOf(b) {
   });
   return { ...(b.name ? { name: text(b.name, 80) } : {}), keycaps: short(b.keycaps) || "none", switch: short(b.switch), ...(tiles ? { tiles } : {}), layout };
 }
+/** The switches we have already bought, from the "have:<id>" rows /admin writes in the keys table. */
+const haveOf = rows => { const ids = rows.map(r => r.name.slice(5)); return window.BODGE.build.switches.map(s => s.id).filter(id => ids.includes(id)); };
 /** Checks a cart against our own prices. The browser's prices only have to match: if they don't, its page is out of date (or someone edited it). */
-function cartOf(l, total, address) {
+function cartOf(l, total, address, have) {
   if (!Array.isArray(l) || !l.length || l.length > 32) throw new Stop(400, "bad-order");
   const near = (a, b) => typeof a === "number" && Math.abs(a - b) < .001, changed = new Stop(409, "price-changed"), builds = [], keys = l.map(i => text(i?.key, 80));
   const items = l.filter((i, n) => !window.bodgeIsShip(keys[n]) && !window.bodgeIsTax(keys[n])).map(i => {
     const key = text(i?.key, 80), qty = i?.qty; if (!key.startsWith("build:") || !Number.isInteger(qty) || !i.build) throw new Stop(400, "bad-order"); between(qty, 1, 99);
-    const build = boardOf(i.build); if (build.tiles && !window.bodgeTilesFit(build.tiles, build.layout)) throw new Stop(400, "bad-order");
+    const build = { ...boardOf(i.build), ...(have.length ? { have } : {}) }; if (build.tiles && !window.bodgeTilesFit(build.tiles, build.layout)) throw new Stop(400, "bad-order");
     const line = window.bodgeLine(build, qty); if (!near(i.price, line.total) || (qty > 1 && !near(i.sum ?? i.price * qty, line.sum))) throw changed;
     builds.push({ layout: build.layout, qty }); return { key, qty, name: window.bodgeName(build), price: line.total, ...(Math.abs(line.sum - line.total * qty) > .001 ? { sum: line.sum } : {}), build };
   });
@@ -109,7 +111,7 @@ const orderLines = o => {
 
 /** What has to be bought for an order. Prints, wire and shipping boxes are left out: we have those. */
 const buyLines = o => {
-  const boards = new Map(), switches = new Map(), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n); let own = 0, usbc = 0, knobs = 0, diodes = 0;
+  const boards = new Map(), switches = new Map(), had = new Set(o.items.flatMap(i => i?.build?.have || [])), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n); let own = 0, usbc = 0, knobs = 0, diodes = 0;
   for (const { qty, build: b } of o.items.filter(i => i?.build)) {
     const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined);
     if (b.tiles) for (const t of ["P", ...b.tiles]) add(boards, t, qty); else own++;
@@ -117,7 +119,7 @@ const buyLines = o => {
     usbc += qty; knobs += pr.e * qty; if (pr.parts?.diodes) diodes += (pr.k + (b.tiles ? 3 * pr.e : 0)) * qty;
   }
   return ["", "**Needs to be purchased**", boards.size && `• Boards: ${[...boards].map(([t, n]) => t + (n > 1 ? " × " + n : "")).join(", ")} (use spares first)`, own && `• ${own} custom board design${own > 1 ? "s" : ""} from JLCPCB`,
-    ...[...switches].map(([w, n]) => `• ${n} × ${w.name} switches (${Math.ceil(n / (w.pack || 45))} pack${n > (w.pack || 45) ? "s" : ""} of ${w.pack || 45}, ${w.store || "Micro Center"})`), `• ${usbc} × USB-C controller`, knobs && `• ${knobs} × knob`, diodes && `• ${diodes} × diode`].filter(l => l || l === "");
+    ...[...switches].map(([w, n]) => `• ${n} × ${w.name} switches (${had.has(w.id) ? "already bought, count them first: " : ""}${Math.ceil(n / (w.pack || 45))} pack${n > (w.pack || 45) ? "s" : ""} of ${w.pack || 45}, ${w.store || "Micro Center"})`), `• ${usbc} × USB-C controller`, knobs && `• ${knobs} × knob`, diodes && `• ${diodes} × diode`].filter(l => l || l === "");
 };
 
 // ---------- Google ----------
@@ -182,6 +184,7 @@ export async function onRequest(ctx) {
     const tell = (title, color, lines, tag = () => null) => { if (!env.DISCORD_WEBHOOK) return; const p = (async () => toDiscord(env.DISCORD_WEBHOOK, title, await lines(), color, await tag()))().catch(e => console.error("Discord: " + e.name)); ctx.waitUntil?.(p); };
     const joined = () => tell("New sign-up", GREY, async () => [`${(await q(`SELECT COUNT(*) AS n FROM users WHERE admin = 0 AND ${REAL}`).first()).n} customers so far`]);
     /** Whose turn it is to buy the parts: the people in DISCORD_BUYERS (Discord user IDs, separated by commas) take turns. The count sits in the keys table, in one step, so two orders at once don't get the same person. */
+    const have = async () => haveOf((await q("SELECT name FROM keys WHERE name LIKE 'have:%'").all()).results);
     const buyer = async () => {
       const ids = (env.DISCORD_BUYERS || "").split(",").map(x => x.trim()).filter(x => /^\d{15,21}$/.test(x)); if (!ids.length) return null;
       const { used } = await q("INSERT INTO keys (name, hash, created, used) VALUES ('buyer', '', ?, 1) ON CONFLICT (name) DO UPDATE SET used = used + 1 RETURNING used", now).first(); return ids[(used - 1) % ids.length];
@@ -240,7 +243,7 @@ export async function onRequest(ctx) {
       return { kind: "bodge-backup", v: 1, at: new Date(now).toISOString(), users: r[0].results, orders: r[1].results, codes: r[2].results, uses: r[3].results, google: r[4].results, removed: r[5].results };
     };
     switch (route) {
-      case "GET me": return reply({ ...(me ? await who(me.id) : { user: null }), google: client || null });
+      case "GET me": return reply({ ...(me ? await who(me.id) : { user: null }), google: client || null, have: await have() });
 
       case "POST signup": {
         const name = text(body.name, 80), email = mail(body.email), inbox = inboxOf(email), key = keyOf(body.key); if (!name) throw new Stop(400, "bad-name");
@@ -307,7 +310,7 @@ export async function onRequest(ctx) {
         if (!user().shared) throw new Stop(403, "share-first");
         const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100;
         if (!name || !address || typeof body.total !== "number" || !(total >= 0 && total < 1e6)) throw new Stop(400, "bad-order");
-        const items = JSON.stringify(cartOf(body.items, total, address));
+        const items = JSON.stringify(cartOf(body.items, total, address, await have()));
         // Sent twice, by a double tap or a lost connection: the first one counts.
         const twin = await q("SELECT id, at FROM orders WHERE user = ? AND at > ? AND items = ? AND address = ? AND notes = ? AND total = ? AND status <> 'cancelled' AND COALESCE((SELECT code FROM uses WHERE ord = orders.id), '') = ?", me.id, now - 10 * 6e4, items, address, notes, total, tidy(body.promo)).first();
         if (twin) return reply({ ...(await who(me.id)), id: twin.id, at: new Date(twin.at).toISOString(), again: true });
@@ -338,7 +341,7 @@ export async function onRequest(ctx) {
       case "GET admin": {
         admin(); await sweep();
         const [u, o, r, c, b] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT *, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200"), q("SELECT * FROM codes ORDER BY created DESC"), q("SELECT created, used FROM keys WHERE name = 'backup'")]);
-        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, codes: c.results, backup: b.results[0] || null, statuses: STATUS });
+        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, codes: c.results, backup: b.results[0] || null, statuses: STATUS, have: await have() });
       }
       case "POST admin/status": { admin(); if (!STATUS.includes(body.status)) throw new Stop(400, "bad-status");
         const id = text(body.id, 40), r = await q("UPDATE orders SET status = ?1 WHERE id = ?2 AND status <> ?1 RETURNING id", body.status, id).first();
@@ -350,6 +353,10 @@ export async function onRequest(ctx) {
         return reply({ ok: true });
       }
       case "POST admin/code-live": admin(); await q("UPDATE codes SET live = ? WHERE code = ?", body.live ? 1 : 0, tidy(body.code)).run(); return reply({ ok: true });
+      case "POST admin/have": {   // a switch we have bought, or have run out of. Orders already sent keep their price
+        admin(); const s = window.BODGE.build.switches.find(s => s.id === body.id); if (!s) throw new Stop(400, "no-switch");
+        await (body.have ? q("INSERT INTO keys (name, hash, created) VALUES (?, '', ?) ON CONFLICT DO NOTHING", "have:" + s.id, now) : q("DELETE FROM keys WHERE name = ?", "have:" + s.id)).run(); return reply({ ok: true });
+      }
       case "POST admin/real": admin(); await q("UPDATE users SET bot = 0, why = '' WHERE id = ?", Number(body.id) || 0).run(); return reply({ ok: true });
       case "POST admin/reset": {
         admin(); const u = await q("SELECT id, email FROM users WHERE id = ?", Number(body.id) || 0).first(); if (!u) throw new Stop(404, "no-user");

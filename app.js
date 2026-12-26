@@ -17,7 +17,7 @@ const builds = () => {
   for (const b of Object.values(all)) { const tiles = !b.tiles && b.layout && window.bodgeTilesFor(b.layout); if (tiles) { const c = window.BODGE_TILES.combos.find(c => c.parts.map(p => p.tile).join() === tiles.join()); Object.assign(b, { tiles, name: c ? c.name + " keyboard" : "Macropad" }); } }
   return all;
 };
-const buildInfo = (b, qty = 1) => { const l = window.bodgeLine(b, qty); return { name: window.bodgeName(b), price: l.total, sum: l.sum, again: l.again, sets: Math.ceil(qty / 5) }; };
+const buildInfo = (b, qty = 1) => { const l = window.bodgeLine(b, qty); return { name: window.bodgeName(b), price: l.total, sum: l.sum, again: l.again, sets: Math.ceil(qty / 5), packs: l.packs }; };
 // Cheapest custom board with this many keys: free printed caps, cheapest switch.
 const minBuild = (n = 1) => window.bodgePrice(Array.from({ length: n }, (_, i) => ({ t: "k", x: i % (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n), y: Math.floor(i / (n > 20 ? 12 : n > 3 ? Math.ceil(Math.sqrt(n)) : n)), w: 1, h: 1 })), "printed", window.bodgeCheapest().id).total;
 /** What a cart line is and costs. sum: for all of them. */
@@ -156,9 +156,14 @@ function renderPads() {
   pose(); $("shuffle").onclick = () => { shape = (shape + 1) % SHAPES.length; pose(); };
   tilt($("customBoard"), $("custom"), 7);
   if (!still.matches) seen($("customBoard"), () => setTimeout(() => $("shuffle").click(), 700), .6);
+  facts();
+}
+/** The lines that quote a price. Drawn again if the switches we have change (bodge:have). */
+function facts() {
+  document.querySelectorAll("[data-pad]").forEach(a => { a.querySelector("p").textContent = fmt(BB.priceOf(BB.macroParts(a.dataset.pad.split(","))).total); });
   $("customFrom").textContent = `From ${fmt(minBuild(1))} for a single key.`;
   const S = cfg.build.switches, n = g => S.filter(s => window.bodgeGroup(s) === g).length, lo = window.bodgeEach(window.bodgeCheapest());
-  $("swFacts").textContent = `${S.length} kinds, from ${fmt(lo)} each: ${n("silent")} silent, ${n("clicky")} clicky and ${n("medium")} in between. You can even mix them, one key at a time.`;
+  $("swFacts").textContent = `${S.length} kinds, from ${fmt(lo)} each: ${n("silent")} silent, ${n("clicky")} clicky and ${n("medium")} in between. You can even mix them, one key at a time.${S.some(s => window.bodgeByPack(s)) ? " Ones we don’t have here are bought for your order, in whole packs." : ""}`;
 }
 
 { const from = ids => fmt(window.bodgeShip("95020", [{ layout: BB.layoutOf(ids), qty: 1 }]).options[0].price); $("shipSmall").textContent = from(BB.macroParts(["K"])); $("shipBig").textContent = from(BB.comboParts("60")); }
@@ -188,7 +193,7 @@ function renderCart() {
   $("cartItems").innerHTML = ids.length ? ids.map(id => {
     const q = cart[id], p = item(id, q); if (!p) return ""; // prices still loading
     count += q;
-    return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.sum)}</small>${q > 1 ? `<br><span class="note">${p.again < p.price ? `${fmt(p.price)} for ${p.sets > 1 ? "the first of every five" : "the first"}, ${fmt(p.again)} for each extra` : `${fmt(p.price)} each`}</span>` : ""}</span>
+    return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.sum)}</small>${p.packs?.length ? `<br><span class="note">Includes ${p.packs.map(x => `${x.packs} whole pack${x.packs === 1 ? "" : "s"} of ${esc(x.s.name)}`).join(" and ")}, bought for this order</span>` : q > 1 ? `<br><span class="note">${p.again < p.price ? `${fmt(p.price)} for ${p.sets > 1 ? "the first of every five" : "the first"}, ${fmt(p.again)} for each extra` : `${fmt(p.price)} each`}</span>` : ""}</span>
       <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more"${q >= 99 ? " disabled" : ""}>+</button></span></div>`;
   }).join("") : `<p class="empty">Nothing in here yet. <a href="#builder-keyboard">Design a keyboard</a> or <a href="#builder-macropad">a macropad</a>.</p>`;
   $("delivery").hidden = $("cartTotals").hidden = !ids.length;
@@ -293,7 +298,7 @@ $("orderForm").addEventListener("submit", async e => {
   const btn = e.target.querySelector("[type=submit]"); btn.disabled = true; msg.textContent = "Sending…";
   if (!promo && !await applyCode()) { btn.disabled = false; msg.textContent = "Fix or clear the discount code, then send again."; return; }
   try {
-    const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key, qty), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(qty > 1 ? { sum: p.sum } : {}), ...(b ? { build: b } : {}) }; });
+    const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key, qty), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(qty > 1 ? { sum: p.sum } : {}), ...(b ? { build: { ...b, ...(cfg.have?.length ? { have: cfg.have } : {}) } } : {}) }; });
     lines.push({ key: q.way.key, qty: 1, name: q.way.name, price: q.way.price }, ...(q.tax ? [q.tax] : []));
     const fields = { name: f.get("name"), address, notes: f.get("notes"), order: items.join("\n"), shipping: `${q.way.name}: ${q.way.price ? fmt(q.way.price) : "free"}`, total: fmt(total) + (q.tax ? " before tax" : ""), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
     const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines, ...(promo ? { promo: promo.promo } : {}) });
@@ -304,6 +309,7 @@ $("orderForm").addEventListener("submit", async e => {
 });
 
 renderHero(); renderPads(); load(); spell();
+addEventListener("bodge:have", () => { renderHero(); facts(); renderCart(); });
 seen(document.querySelector(".how ol"), el => el.classList.add("go"), .4);
 // Knobs turn as you scroll.
 const knobs = [...document.querySelectorAll("#macropads .knob, #customBoard .knob")];

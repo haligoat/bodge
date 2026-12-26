@@ -69,23 +69,31 @@ window.BodgeBoard = (() => {
   const priceOf = (parts, sw = window.bodgeCheapest().id) => window.bodgePrice(layoutOf(parts), "printed", sw, parts.map(p => p.tile));
 
   const GROUPS = { silent: ["Silent", "Quiet when they land."], medium: ["Medium", "Smooth or bumpy, normal sound."], clicky: ["Clicky", "A loud click on every press."] };
-  const inGroup = g => P.switches.filter(s => window.bodgeGroup(s) === g).sort((a, b) => window.bodgePerSwitch(a) - window.bodgePerSwitch(b));
+  const inGroup = g => P.switches.filter(s => window.bodgeGroup(s) === g).sort((a, b) => window.bodgeByPack(a) - window.bodgeByPack(b) || window.bodgePerSwitch(a) - window.bodgePerSwitch(b));
   /** Fills a <select> (which holds the choice) and draws a nicer picker for it in box. */
   function switchPicker(select, box) {
     for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name, s.id))); if (og.children.length) select.append(og); }
     select.value = window.bodgeCheapest().id;
-    let tab = window.bodgeGroup(window.bodgeSwitch(select.value));
+    let tab = window.bodgeGroup(window.bodgeSwitch(select.value)), picked = false;
     const show = () => {
-      box.innerHTML = `<div class="seg" role="group" aria-label="Kind of switch">${Object.keys(GROUPS).filter(g => inGroup(g).length).map(g => `<button type="button" data-g="${g}" aria-pressed="${g === tab}">${GROUPS[g][0]}</button>`).join("")}</div><p class="note">${GROUPS[tab][1]}</p>
-        <div class="swlist">${inGroup(tab).map(s => `<button type="button" data-s="${s.id}" aria-pressed="${s.id === select.value}"><span>${esc(s.name)}${s.type && s.type !== tab ? `<small>${esc(s.type)}</small>` : ""}</span><span>${money(window.bodgeEach(s))} each</span></button>`).join("")}</div>`;
+      box.innerHTML = `<div class="seg" role="group" aria-label="Kind of switch">${Object.keys(GROUPS).filter(g => inGroup(g).length).map(g => `<button type="button" data-g="${g}" aria-pressed="${g === tab}">${GROUPS[g][0]}</button>`).join("")}</div><p class="note">${GROUPS[tab][1]}${inGroup(tab).some(s => window.bodgeByPack(s)) ? " Switches we don’t have here are bought for your order, in whole packs." : ""}</p>
+        <div class="swlist">${inGroup(tab).map(s => `<button type="button" data-s="${s.id}" aria-pressed="${s.id === select.value}"><span>${esc(s.name)}${s.type && s.type !== tab ? `<small>${esc(s.type)}</small>` : ""}</span><span>${window.bodgeByPack(s) ? `${money(window.bodgePack(s))}<small>pack of ${s.pack || P.packSize}</small>` : money(window.bodgeEach(s)) + " each"}</span></button>`).join("")}</div>`;
     };
     box.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.g) tab = b.dataset.g; else { select.value = b.dataset.s; select.dispatchEvent(new Event("change")); }
+      if (b.dataset.g) tab = b.dataset.g; else { picked = true; select.value = b.dataset.s; select.dispatchEvent(new Event("change")); }
       const keep = b.dataset.g ? 0 : box.querySelector(".swlist").scrollTop; show(); box.querySelector(".swlist").scrollTop = keep;
       box.querySelector(b.dataset.g ? `[data-g="${tab}"]` : `[data-s="${select.value}"]`).focus({ preventScroll: true });
     };
     show();
+    // What we have changed: new prices, and the cheapest one again unless they chose for themselves.
+    addEventListener("bodge:have", () => { if (!picked) { select.value = window.bodgeCheapest().id; tab = window.bodgeGroup(window.bodgeSwitch(select.value)); } show(); select.dispatchEvent(new Event("change")); });
+  }
+  /** What the switches in a build are, in words. */
+  function switchWords(pr) {
+    if (!pr.packs.length) return `${pr.k} ${pr.mixed ? "mixed switches" : `${pr.sw.name} switch${pr.k === 1 ? "" : "es"}`}`;
+    const left = pr.k - pr.packs.reduce((a, p) => a + p.n, 0);
+    return [left ? `${left} switch${left === 1 ? "" : "es"} we have` : "", ...pr.packs.map(p => `${p.packs} pack${p.packs === 1 ? "" : "s"} of ${p.s.pack || P.packSize} ${p.s.name} switches (you use ${p.n})`)].filter(Boolean).join(" and ");
   }
   /** The key after this one, reading left to right, row by row. */
   const nextKey = (L, i) => { const order = L.map((k, n) => n).filter(n => L[n].t === "k").sort((a, b) => L[a].y - L[b].y || L[a].x - L[b].x); return order[(order.indexOf(i) + 1) % order.length]; };
@@ -103,7 +111,10 @@ window.BodgeBoard = (() => {
     };
   }
   /** Fills the "this key only" list. */
-  function keySwitches(select) { select.add(new Option("Same as the rest", "")); for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name, s.id))); if (og.children.length) select.append(og); } }
+  function keySwitches(select) {
+    const fill = () => { const was = select.value; select.replaceChildren(new Option("Same as the rest", "")); for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name + (window.bodgeByPack(s) ? `, ${money(window.bodgePack(s))} a pack` : ""), s.id))); if (og.children.length) select.append(og); } select.value = was; };
+    fill(); addEventListener("bodge:have", fill);
+  }
   const swColor = id => `hsl(${(P.switches.findIndex(s => s.id === id) * 47 + 200) % 360} 70% 45%)`;
   /** The line under a price: what getting it there costs, once we know the ZIP code (typed in the cart, kept in this browser). */
   function shipNote(L) {
@@ -120,5 +131,5 @@ window.BodgeBoard = (() => {
     catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
     window.BodgeMotion.wipe(true).then(() => { location.href = "index.html#cart"; });
   }
-  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, keySwitches, keyText, nextKey, swColor, shipNote, addBuild };
+  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, addBuild };
 })();

@@ -1,4 +1,4 @@
-const { P, money, count, switchPicker, keySwitches, keyText, nextKey, swColor, shipNote, SHORT, layoutOf, macroParts, addBuild } = window.BodgeBoard;
+const { P, money, count, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, SHORT, layoutOf, macroParts, addBuild } = window.BodgeBoard;
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
@@ -67,8 +67,8 @@ function render() {
   const tiles = window.bodgeTilesFor(items), one = window.bodgePrice(items, $("caps").value, $("sw").value), pr = tiles ? window.bodgePrice(items, $("caps").value, $("sw").value, tiles) : one, k = pr.k, e = pr.e;
   count($("price"), pr.total); $("kind").textContent = !(k + e) ? "" : tiles ? "Standard size price" : "Custom board price";
   $("liveKind").textContent = $("kind").textContent || "Add a key to see the price"; $("livePrice").textContent = k + e ? money(pr.total) : "";   // small screens: the price stays by the board
-  $("breakdown").textContent = !(k + e) ? "" : `${money(pr.boards)} ${tiles ? "circuit board" : "for a circuit board made just for this shape"}, ${money(pr.controller)} controller${k ? `, ${money(pr.switches)} for ${k} ${pr.mixed ? "mixed switches" : `${pr.sw.name} switch${k === 1 ? "" : "es"}`}` : ""}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
-  $("match").textContent = tiles ? `We stock boards for this shape, so it costs less. Change the shape and it becomes a custom board, about ${money(one.total)}.` : k + e && one.again < one.total ? `Boards come in fives, so each extra copy is only ${money(one.again)}.` : "";
+  $("breakdown").textContent = !(k + e) ? "" : `${money(pr.boards)} ${tiles ? "circuit board" : "for a circuit board made just for this shape"}, ${money(pr.controller)} controller${k ? `, ${money(pr.switches)} for ${switchWords(pr)}` : ""}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
+  $("match").textContent = tiles ? `We stock boards for this shape, so it costs less. Change the shape and it becomes a custom board, about ${money(one.total)}.` : k + e && one.again < one.total ? `Boards come in fives, so ${one.packs.length ? "a second copy" : "each extra copy"} is only ${money(one.again)}.` : "";
   shipNote(items);
   syncKeySw(); showText();
   const counts = {};

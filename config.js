@@ -71,13 +71,27 @@ window.BODGE = {
 // One price function used by the pages, the server and the Mac (order-link/orders.mjs).
 window.bodgeSwitch = id => window.BODGE.build.switches.find(s => s.id === id) || window.BODGE.build.switches[0];
 window.bodgeGroup = s => s.group || "medium";
-window.bodgeCheapest = () => window.BODGE.build.switches.reduce((a, s) => window.bodgePerSwitch(s) < window.bodgePerSwitch(a) ? s : a);
+// Switches we have already bought (ids), set on /admin. Browsers keep the list in BODGE.have (see account.js). The server never uses that:
+// it writes the list into each build as `have`, so an order keeps the price it had.
+const bodgeHave = have => have || window.BODGE.have || [];
+/** We own some switches, but not this one: it has to be bought for the order, by the pack. */
+window.bodgeByPack = (s, have) => { const h = bodgeHave(have); return h.length > 0 && !h.includes(s.id); };
+/** What one whole pack costs the customer. */
+window.bodgePack = s => bodgeCents(s.packPrice * (1 + window.BODGE.build.margin));
+/** The cheapest switch, out of the ones we have if we have any. */
+window.bodgeCheapest = () => window.BODGE.build.switches.filter(s => !window.bodgeByPack(s)).reduce((a, s) => window.bodgePerSwitch(s) < window.bodgePerSwitch(a) ? s : a);
 window.bodgePerSwitch = s => s.packPrice / (s.pack || window.BODGE.build.packSize);
 const bodgeCents = n => Math.round(n * 100 + 1e-7) / 100;
 /** What one switch costs the customer, in whole cents. */
 window.bodgeEach = s => bodgeCents(window.bodgePerSwitch(s) * (1 + window.BODGE.build.margin));
-/** at: when the order was sent, to use the price list of that moment. Left out: today's. */
-window.bodgePrice = (layout, keycaps, switchId, tiles, at) => {
+/** The switches that must be bought by the pack for `qty` of these keys: { price, cost, packs: [{ s, n, packs }] }, and `loose`: the keys whose switches we have. */
+const bodgePacks = (keys, main, qty, have) => {
+  const n = new Map(), loose = []; for (const i of keys) { const s = window.bodgeSwitch(i.sw || main); if (window.bodgeByPack(s, have)) n.set(s, (n.get(s) || 0) + qty); else loose.push(s); }
+  const packs = [...n].map(([s, k]) => ({ s, n: k, packs: Math.ceil(k / (s.pack || window.BODGE.build.packSize)) }));
+  return { loose, packs, price: bodgeCents(packs.reduce((a, p) => a + p.packs * window.bodgePack(p.s), 0)), cost: packs.reduce((a, p) => a + p.packs * p.s.packPrice, 0) };
+};
+/** at: when the order was sent, to use the price list of that moment. Left out: today's. have: the switches we had then. */
+window.bodgePrice = (layout, keycaps, switchId, tiles, at, have) => {
   if (keycaps === "none" || keycaps === false || !keycaps) keycaps = "none"; else keycaps = "printed";   // older saved builds used other names
   const P = { knobPins: 3, ...window.BODGE.build, ...(at ? window.BODGE.build.was.find(([until]) => new Date(at) < new Date(until))?.[1] : null) }, U = 19.05, r2 = bodgeCents, up = n => n * (1 + P.margin);
   const keys = layout.filter(i => i.t === "k"), k = keys.length, e = layout.filter(i => i.t === "e").length;
@@ -103,15 +117,25 @@ window.bodgePrice = (layout, keycaps, switchId, tiles, at) => {
     diodes = k + P.knobPins * e > P.directPins ? k * P.diode : 0;
   }
   const sw = window.bodgeSwitch(switchId), stabs = keys.filter(i => Math.max(i.w || 1, i.h || 1) >= 2).length * P.stab;
-  const swCost = keys.reduce((s, i) => s + window.bodgePerSwitch(window.bodgeSwitch(i.sw || switchId)), 0);
+  const { loose, packs, price: packPrice, cost: packCost } = bodgePacks(keys, switchId, 1, have);
+  const swCost = loose.reduce((a, s) => a + window.bodgePerSwitch(s), 0) + packCost;
   const mixed = keys.some(i => i.sw && i.sw !== sw.id);
   const controller = r2(up(P.controller)), base = r2(up(pcb + ship + P.controller + diodes + stabs)), boards = r2(base - controller), caps = 0;
-  const switches = P.whole ? r2(keys.reduce((s, i) => s + window.bodgeEach(window.bodgeSwitch(i.sw || switchId)), 0)) : r2(up(swCost)), knobs = r2(up(e * P.encoder)), total = r2(base + switches + knobs);
-  const again = stock || !P.copies ? total : r2(total - r2(up(pcb + ship)));   // one more of the same
-  return { k, e, sw, mixed, stock, keycaps, base, boards, controller, switches, knobs, caps, total, again, batch: P.tileBatch, cost: r2(pcb + ship + P.controller + diodes + stabs + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, stabs, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
+  const switches = P.whole ? r2(loose.reduce((a, s) => a + window.bodgeEach(s), 0) + packPrice) : r2(up(swCost)), knobs = r2(up(e * P.encoder)), total = r2(base + switches + knobs);
+  // One more of the same. The packs bought for the first one may already have enough switches in them.
+  const more = packs.length ? r2(bodgePacks(keys, switchId, 2, have).price - packPrice) - packPrice : 0, again = r2((stock || !P.copies ? total : total - r2(up(pcb + ship))) + more);
+  return { k, e, sw, mixed, stock, keycaps, base, boards, controller, switches, packs, knobs, caps, total, again, batch: P.tileBatch, cost: r2(pcb + ship + P.controller + diodes + stabs + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, stabs, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
 };
 /** qty of one build: `sum` is for all of them. */
-window.bodgeLine = (b, qty, at) => { const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at), sets = Math.ceil(qty / (pr.batch || 5)); const cost = pr.parts ? pr.cost * qty - (pr.stock ? 0 : (qty - sets) * (pr.parts.pcb + pr.parts.ship)) : 0; return { ...pr, sum: bodgeCents(sets * pr.total + (qty - sets) * pr.again), costs: bodgeCents(cost) }; };
+window.bodgeLine = (b, qty, at) => {
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at, b.have), sets = Math.ceil(qty / (pr.batch || 5));
+  let sum = sets * pr.total + (qty - sets) * pr.again, costs = pr.parts ? pr.cost * qty - (pr.stock ? 0 : (qty - sets) * (pr.parts.pcb + pr.parts.ship)) : 0, packs = pr.packs || [];
+  if (packs.length) {   // packs are shared by all the copies, so count them once for the lot
+    const keys = b.layout.filter(i => i.t === "k"), one = bodgePacks(keys, b.switch, 1, b.have), all = bodgePacks(keys, b.switch, qty, b.have), two = bodgePacks(keys, b.switch, 2, b.have);
+    sum += all.price - sets * one.price - (qty - sets) * (two.price - one.price); costs += all.cost - qty * one.cost; packs = all.packs;
+  }
+  return { ...pr, packs, sum: bodgeCents(sum), costs: bodgeCents(costs) };
+};
 /** What the customer pays: the discount comes off the things, not the shipping. tax: the key of the order's tax line, if it has one. */
 const bodgeOff = (goods, percent) => bodgeCents(goods * (100 - (percent || 0)) / 100);
 /** Sales tax in dollars. key: the order's tax line, which keeps the rate of its day. It goes on the build after the discount, and on the box, not on postage. */
