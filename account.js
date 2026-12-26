@@ -98,9 +98,11 @@
     async order(fields, data) {
       const d = await api("order", data), mine = d.orders.find(o => o.id === d.id);
       use(d);
-      await send(fields._subject, { ...fields, email: d.user.email, order_id: d.id, ...(mine?.discount ? { reward: mine.discount + "% off: a friend joined" } : {}) }, { v: 1, kind: "order", id: d.id, code: d.user.code, email: d.user.email, at: d.at, ...data }).catch(console.error);
+      await send(fields._subject, { ...fields, email: d.user.email, order_id: d.id, ...(mine?.discount ? { discount: `${mine.discount}% off: ${mine.promo ? "code " + mine.promo : "a friend joined"}` } : {}) }, { v: 1, kind: "order", id: d.id, code: d.user.code, email: d.user.email, at: d.at, ...data, ...(mine?.promo ? { percent: mine.discount } : {}) }).catch(console.error);
       return mine;
     },
+    /** What a discount code gives this customer: { promo, percent }. Throws with the reason if nothing. */
+    code: promo => api("code", { promo }),
     /** Draws the account into `el`. full: the drawer, with orders. Otherwise the short version inside the cart. */
     mount, open: openDrawer,
   };

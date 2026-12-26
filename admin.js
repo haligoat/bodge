@@ -11,13 +11,15 @@ async function api(path, body) {
 }
 const say = t => { $("said").textContent = t; clearTimeout(quiet); quiet = setTimeout(() => $("said").textContent = "", 6000); };
 const bill = o => Math.round(o.total * (100 - o.discount)) / 100;
+// Prices are parts plus the markup, so past this many percent off, an order loses money.
+const EVEN = Math.floor(100 * BODGE.build.margin / (1 + BODGE.build.margin));
 /** What our own price list says, because the total in an order came from the customer's browser. null: has something other than boards in it. */
 function priceNow(o) { try { let s = 0; for (const i of o.items) { if (!i.build) return null; s += i.qty * bodgePrice(i.build.layout, i.build.keycaps, i.build.switch, i.build.tiles || undefined).total; } return Math.round(s * 100) / 100; } catch { return -1; } }
 
 function orderRow(o) {
   const real = priceNow(o), off = real !== null && Math.abs(real - o.total) > .011;
   return `<article class="row"><div><h2>${esc(o.name)}</h2><p><a href="mailto:${esc(encodeURIComponent(o.email).replace("%40", "@"))}">${esc(o.email)}</a></p><p class="addr">${esc(o.address)}</p>${o.notes ? `<p class="addr"><small>Notes: ${esc(o.notes)}</small></p>` : ""}</div>
-    <div><ul>${o.items.map(i => `<li>${esc(i.qty)} x ${esc(i.name)}</li>`).join("")}</ul><p><strong>Bill ${money(bill(o))}</strong>${o.discount ? ` <small>(${o.discount}% off ${money(o.total)})</small>` : ""} <small>plus shipping</small></p>${off ? `<p class="warn">${real < 0 ? "This build isn’t one the site can make. Check it by hand." : `Your price list says ${money(real)}. Check before billing.`}</p>` : real === null ? `<p><small>Check the price by hand.</small></p>` : ""}<small>${day(o.at)} · ${esc(o.id)}</small></div>
+    <div><ul>${o.items.map(i => `<li>${esc(i.qty)} x ${esc(i.name)}</li>`).join("")}</ul><p><strong>Bill ${money(bill(o))}</strong>${o.discount ? ` <small>(${o.discount}% off ${money(o.total)}${o.promo ? `, code ${esc(o.promo)}` : ", friend joined"})</small>` : ""} <small>plus shipping</small></p>${off ? `<p class="warn">${real < 0 ? "This build isn’t one the site can make. Check it by hand." : `Your price list says ${money(real)}. Check before billing.`}</p>` : real === null ? `<p><small>Check the price by hand.</small></p>` : ""}<small>${day(o.at)} · ${esc(o.id)}</small></div>
     <div class="do"><label>Status<select data-status="${esc(o.id)}">${D.statuses.map(s => `<option value="${s}"${s === o.status ? " selected" : ""}>${WORDS[s]}</option>`).join("")}</select></label></div></article>`;
 }
 function userRow(u) {
@@ -28,16 +30,25 @@ function userRow(u) {
 }
 const goneRow = r => `<article class="row"><div><h2>${esc(r.name)}</h2><p>${esc(r.email)}</p></div><div><p>${esc(r.why)}</p></div><small>${day(r.at)}</small></article>`;
 
+function codeRow(c) {
+  const used = D.orders.filter(o => o.promo === c.code && o.status !== "cancelled"), over = c.ends && c.ends <= Date.now(), full = c.most && used.length >= c.most;
+  return `<article class="row"><div><h2>${esc(c.code)}</h2><p>${c.percent}% off</p>${c.percent > EVEN ? `<p class="warn">Loses money: past ${EVEN}% off you pay more than you charge.</p>` : ""}</div>
+    <div><p>Used ${used.length}${c.most ? ` of ${c.most}` : ""} time${used.length === 1 && !c.most ? "" : "s"}${used.length ? `, ${money(used.reduce((s, o) => s + bill(o), 0))} in orders` : ""}</p><p><small>${!c.live ? "Off" : over ? "Ended" : full ? "Used up" : "On"}${c.ends ? `. ${over ? "Ended" : "Ends"} ${day(c.ends - 1)}` : ""}. One use per customer</small></p></div>
+    <div class="do"><button class="btn line-btn" data-live="${esc(c.code)}" data-to="${c.live ? "" : 1}">${c.live ? "Turn off" : "Turn on"}</button></div></article>`;
+}
+const codeForm = () => `<form id="newCode" class="new"><label>Code<input name="code" maxlength="20" placeholder="BODGE15" autocomplete="off" required></label><label>Percent off<input name="percent" type="number" min="1" max="100" step="1" required></label><label>Most uses<input name="most" type="number" min="1" step="1" placeholder="No limit"></label><label>Last day<input name="ends" type="date"></label><button class="btn" type="submit">Make code</button><p class="note">More than ${EVEN}% off loses money. Codes don’t add to the friend reward: customers get one or the other, and a code doesn’t use up the reward.</p></form>`;
+
 function list() {
+  $("above").innerHTML = tab === "codes" ? $("newCode") ? $("above").innerHTML : codeForm() : "";
   const has = (...v) => v.join(" ").toLowerCase().includes(find.toLowerCase());
-  const rows = tab === "orders" ? D.orders.filter(o => has(o.name, o.email, o.id, o.address, WORDS[o.status])).map(orderRow) : tab === "users" ? D.users.filter(u => has(u.name, u.email, u.code)).map(userRow) : D.removed.filter(r => has(r.name, r.email, r.why)).map(goneRow);
-  $("list").innerHTML = rows.join("") || `<p class="empty">${find ? "Nothing matches that." : { orders: "No orders yet.", users: "No users yet.", removed: "Nobody has been removed in the last 30 days." }[tab]}</p>`;
+  const rows = tab === "orders" ? D.orders.filter(o => has(o.name, o.email, o.id, o.promo || "", o.address, WORDS[o.status])).map(orderRow) : tab === "users" ? D.users.filter(u => has(u.name, u.email, u.code)).map(userRow) : tab === "codes" ? D.codes.filter(c => has(c.code)).map(codeRow) : D.removed.filter(r => has(r.name, r.email, r.why)).map(goneRow);
+  $("list").innerHTML = rows.join("") || `<p class="empty">${find ? "Nothing matches that." : { orders: "No orders yet.", users: "No users yet.", codes: "No codes yet. Make your first one above.", removed: "Nobody has been removed in the last 30 days." }[tab]}</p>`;
 }
 function draw() {
   const live = D.orders.filter(o => !["done", "cancelled"].includes(o.status)), people = D.users.filter(u => !u.admin && u.bot < 2), week = people.filter(u => Date.now() - u.created < 7 * 864e5);
   $("root").innerHTML = `<div class="bar"><h1>Users and orders</h1><button class="btn line-btn small" id="copy">Copy for BODGE CAD</button><a href="/">Back to the shop</a></div>
     <dl class="sums"><div><dt>Users</dt><dd>${people.length}</dd></div><div><dt>New this week</dt><dd>${week.length}</dd></div><div><dt>Open orders</dt><dd>${live.length}</dd></div><div><dt>Billed or to bill</dt><dd>${money(D.orders.filter(o => o.status !== "cancelled").reduce((s, o) => s + bill(o), 0))}</dd></div></dl>
-    <div class="find"><div class="seg" role="group" aria-label="Show">${[["orders", "Orders"], ["users", "Users"], ["removed", "Removed"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</div><input id="find" type="search" placeholder="Find a name, email or order" aria-label="Find" value="${esc(find)}"></div><div id="list"></div><p id="said" role="status"></p>`;
+    <div class="find"><div class="seg" role="group" aria-label="Show">${[["orders", "Orders"], ["users", "Users"], ["codes", "Codes"], ["removed", "Removed"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</div><input id="find" type="search" placeholder="Find a name, email or order" aria-label="Find" value="${esc(find)}"></div><div id="above"></div><div id="list"></div><p id="said" role="status"></p>`;
   list();
 }
 const load = async () => { D = await api("admin"); draw(); };
@@ -48,16 +59,22 @@ document.addEventListener("change", async e => {
   const id = e.target.dataset.status; if (!id) return;
   try { await api("admin/status", { id, status: e.target.value }); await load(); say("Saved. The customer sees this in their account."); } catch { say("That didn’t save. Try again."); }
 });
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "newCode") return; e.preventDefault(); const f = new FormData(e.target), last = f.get("ends");
+  try { await api("admin/code", { code: f.get("code"), percent: +f.get("percent"), most: +f.get("most") || 0, ends: last ? new Date(last + "T24:00").getTime() : 0 }); await load(); say(`${f.get("code").toUpperCase().replace(/\s/g, "")} is ready to use.`); }
+  catch (err) { say({ "code-exists": "You already have that code.", "bad-code": "Check it: 3 to 20 letters, numbers or dashes, 1 to 100 percent, and a last day that hasn’t passed." }[err.message] || "That didn’t save. Try again."); }
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   try {
     if (d.tab) { tab = d.tab; draw(); document.querySelector(`[data-tab=${tab}]`).focus(); }
+    if (d.live) { await api("admin/code-live", { code: d.live, live: !!d.to }); await load(); say(d.to ? "Turned on." : "Turned off. Orders already sent keep it."); }
     if (d.real) { await api("admin/real", { id: d.real }); await load(); say("Kept."); }
     if (d.gone) { const u = D.users.find(x => x.id === +d.gone); if (!confirm(`Remove ${u.name} (${u.email})? Their account can’t be brought back. Their orders stay here.`)) return; await api("admin/delete", { id: d.gone }); await load(); say("Removed."); }
     if (d.reset) { const r = await api("admin/reset", { id: d.reset }); await navigator.clipboard.writeText(r.link); say(`Link copied. Email it to ${r.email} only. It works once, for 2 days.`); }
     if (b.id === "copy") {   // the same blocks the emails carry, so "Import from clipboard" on the Mac reads them
       const users = D.users.filter(u => u.bot < 2 || u.admin).map(u => block({ v: 1, kind: "signup", code: u.code, ref: u.ref, name: u.name, email: u.email, at: iso(u.created) }));
-      const orders = D.orders.filter(o => o.status !== "cancelled").reverse().map(o => block({ v: 1, kind: "order", id: o.id, code: o.code, email: o.email, at: iso(o.at), name: o.name, address: o.address, notes: o.notes, total: o.total, items: o.items }));
+      const orders = D.orders.filter(o => o.status !== "cancelled").reverse().map(o => block({ v: 1, kind: "order", id: o.id, code: o.code, email: o.email, at: iso(o.at), name: o.name, address: o.address, notes: o.notes, total: o.total, items: o.items, ...(o.promo ? { promo: o.promo, percent: o.discount } : {}) }));
       await navigator.clipboard.writeText([...users, ...orders].join("\n")); say("Copied. Now double-click “Import from clipboard” in the order-link folder.");
     }
   } catch (err) { console.error(err); say("That didn’t work. Try again."); }

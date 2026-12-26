@@ -12,6 +12,8 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS google (sub TEXT PRIMARY KEY, user INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user INTEGER NOT NULL, code TEXT NOT NULL, email TEXT NOT NULL, at INTEGER NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, notes TEXT NOT NULL, total REAL NOT NULL, items TEXT NOT NULL, discount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'new')`,
+  `CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, percent INTEGER NOT NULL, most INTEGER NOT NULL DEFAULT 0, ends INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS uses (ord TEXT PRIMARY KEY, code TEXT NOT NULL, user INTEGER NOT NULL)`, `CREATE INDEX IF NOT EXISTS uses_code ON uses (code, user)`,
   `CREATE TABLE IF NOT EXISTS tries (k TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS removed (at INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, why TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS tries_k ON tries (k, at)`, `CREATE INDEX IF NOT EXISTS users_ref ON users (ref)`, `CREATE INDEX IF NOT EXISTS users_net ON users (net, created)`, `CREATE INDEX IF NOT EXISTS orders_user ON orders (user)`,
@@ -77,6 +79,13 @@ function hints(form, name, near) {
   if (/[bcdfghjklmnpqrstvwxz]{7}/i.test(name) || /[a-z][A-Z][a-z]*[A-Z][a-z]*[A-Z]/.test(name)) w.push([1, "a random-looking name"]);
   return { bot: w.reduce((s, x) => s + x[0], 0), why: w.map(x => x[1]).join(", ") };
 }
+// ---------- discount codes ----------
+const CODE = /^[A-Z0-9-]{3,20}$/, tidy = v => (typeof v === "string" ? v : "").toUpperCase().replace(/\s/g, "");
+// Cancelled orders give the code back. ?1 code, ?2 customer, ?3 now.
+const COUNTED = "SELECT 1 FROM uses x JOIN orders o ON o.id = x.ord WHERE x.code = c.code AND o.status <> 'cancelled'";
+const USABLE = `c.code = ?1 AND c.live = 1 AND (c.ends = 0 OR c.ends > ?3) AND (c.most = 0 OR (SELECT COUNT(*) FROM (${COUNTED})) < c.most) AND NOT EXISTS (${COUNTED} AND x.user = ?2)`;
+// The friend reward: a real friend joined, and no order has used it yet. Orders with a code don't use it up.
+const SPENT = "o.discount > 0 AND o.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM uses x WHERE x.ord = o.id)";
 const FLAGGED = "bot >= 2 AND admin = 0", REAL = "bot < 2";
 
 export async function onRequest({ request, env }) {
@@ -124,12 +133,19 @@ export async function onRequest({ request, env }) {
       await db.batch([...results.flatMap(r => drop(r.id, "bot: " + r.why)), q("DELETE FROM removed WHERE at < ?", now - 30 * DAY), q("UPDATE users SET net = '' WHERE net <> '' AND created < ?", now - DAY)]);
     };
     const who = async id => {
-      const u = await q(`SELECT u.*, (SELECT COUNT(*) FROM users f WHERE f.ref = u.code AND f.${REAL}) AS friends, (SELECT COUNT(*) FROM orders o WHERE o.user = u.id AND o.discount > 0 AND o.status <> 'cancelled') AS used FROM users u WHERE u.id = ?`, id).first();
-      const { results } = await q("SELECT id, at, name, address, total, items, discount, status FROM orders WHERE user = ? ORDER BY at DESC LIMIT 30", id).all();
+      const u = await q(`SELECT u.*, (SELECT COUNT(*) FROM users f WHERE f.ref = u.code AND f.${REAL}) AS friends, (SELECT COUNT(*) FROM orders o WHERE o.user = u.id AND ${SPENT}) AS used FROM users u WHERE u.id = ?`, id).first();
+      const { results } = await q("SELECT id, at, name, address, total, items, discount, status, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders WHERE user = ? ORDER BY at DESC LIMIT 30", id).all();
       return { user: { name: u.name, email: u.email, code: u.code, shared: !!u.shared, admin: !!u.admin, friends: u.friends, reward: u.friends > 0 && !u.used }, last: results[0] ? { name: results[0].name, address: results[0].address } : null,
-        orders: results.map(o => ({ id: o.id, at: o.at, total: o.total, discount: o.discount, status: o.status, items: JSON.parse(o.items).map(i => ({ name: i.name, qty: i.qty })) })) };
+        orders: results.map(o => ({ id: o.id, at: o.at, total: o.total, discount: o.discount, promo: o.promo, status: o.status, items: JSON.parse(o.items).map(i => ({ name: i.name, qty: i.qty })) })) };
     };
 
+    /** The percent a code gives this customer, or a refusal saying why not. */
+    const check = async code => {
+      const c = CODE.test(code) && await q(`SELECT c.*, (SELECT COUNT(*) FROM (${COUNTED})) AS n, EXISTS (${COUNTED} AND x.user = ?2) AS mine FROM codes c WHERE c.code = ?1`, code, me.id).first();
+      if (!c || !c.live) throw new Stop(400, "no-code"); if (c.ends && c.ends <= now) throw new Stop(400, "code-over"); if (c.mine) throw new Stop(400, "code-used"); if (c.most && c.n >= c.most) throw new Stop(400, "code-gone");
+      if (c.percent <= 10 && (await who(me.id)).user.reward) throw new Stop(400, "code-smaller");
+      return c.percent;
+    };
     switch (route) {
       case "GET me": return reply({ ...(me ? await who(me.id) : { user: null }), google: client || null });
 
@@ -192,27 +208,39 @@ export async function onRequest({ request, env }) {
       }
       case "POST shared": await q("UPDATE users SET shared = 1 WHERE id = ?", user().id).run(); return reply(await who(me.id));
 
+      case "POST code": { user(); await limit("code:" + me.id, 20, 15); const code = tidy(body.promo); return reply({ promo: code, percent: await check(code) }); }
+
       case "POST order": {
         if (!user().shared) throw new Stop(403, "share-first");
         const name = text(body.name, 80), address = text(body.address, 500), notes = text(body.notes, 2000), total = Math.round(body.total * 100) / 100, items = body.items;
         if (!name || !address || !(total >= 0 && total < 1e6) || !Array.isArray(items) || !items.length || items.length > 30) throw new Stop(400, "bad-order");
         if (items.some(i => !i || typeof i.name !== "string" || typeof i.key !== "string" || !(i.qty >= 1 && i.qty <= 999) || !(i.price >= 0))) throw new Stop(400, "bad-order");
         await limit("order:" + me.id, 10, 60);
-        const id = now.toString(36) + letters(8).toLowerCase();
+        const id = now.toString(36) + letters(8).toLowerCase(), promo = tidy(body.promo); if (promo) await check(promo);
         // 10% off once per account, after a real friend has joined. Worked out inside the insert, so two orders at once can't both get it.
-        await q(`INSERT INTO orders (id, user, code, email, at, name, address, notes, total, items, discount) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-          CASE WHEN EXISTS (SELECT 1 FROM users WHERE ref = ?3 AND ${REAL}) AND NOT EXISTS (SELECT 1 FROM orders WHERE user = ?2 AND discount > 0 AND status <> 'cancelled') THEN 10 ELSE 0 END`,
-          id, me.id, me.code, me.email, now, name, address, notes, total, JSON.stringify(items)).run();
+        // A code is claimed first, in the same step, so the last use can't go to two people. If someone else got it, no order is made.
+        await db.batch([q(`INSERT INTO uses (ord, code, user) SELECT ?4, c.code, ?2 FROM codes c WHERE ${USABLE}`, promo, me.id, now, id), q(`INSERT INTO orders (id, user, code, email, at, name, address, notes, total, items, discount) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+          CASE WHEN ?11 <> '' THEN (SELECT percent FROM codes WHERE code = ?11) WHEN EXISTS (SELECT 1 FROM users WHERE ref = ?3 AND ${REAL}) AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user = ?2 AND ${SPENT}) THEN 10 ELSE 0 END
+          WHERE ?11 = '' OR EXISTS (SELECT 1 FROM uses WHERE ord = ?1)`,
+          id, me.id, me.code, me.email, now, name, address, notes, total, JSON.stringify(items), promo)]);
+        if (promo && !await q("SELECT 1 AS y FROM orders WHERE id = ?", id).first()) throw new Stop(400, "code-gone");
         return reply({ ...(await who(me.id)), id, at: new Date(now).toISOString() });
       }
 
       // ---------- the shop's own page (/admin) ----------
       case "GET admin": {
         admin(); await sweep();
-        const [u, o, r] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT * FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200")]);
-        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, statuses: STATUS });
+        const [u, o, r, c] = await db.batch([q("SELECT id, code, name, email, ref, shared, admin, bot, why, created, seen FROM users ORDER BY created DESC LIMIT 5000"), q("SELECT *, (SELECT code FROM uses WHERE ord = orders.id) AS promo FROM orders ORDER BY at DESC LIMIT 5000"), q("SELECT * FROM removed ORDER BY at DESC LIMIT 200"), q("SELECT * FROM codes ORDER BY created DESC")]);
+        return reply({ users: u.results, orders: o.results.map(x => ({ ...x, items: JSON.parse(x.items) })), removed: r.results, codes: c.results, statuses: STATUS });
       }
       case "POST admin/status": { admin(); if (!STATUS.includes(body.status)) throw new Stop(400, "bad-status"); await q("UPDATE orders SET status = ? WHERE id = ?", body.status, text(body.id, 40)).run(); return reply({ ok: true }); }
+      case "POST admin/code": {
+        admin(); const code = tidy(body.code), percent = Number(body.percent), most = Number(body.most || 0), ends = Number(body.ends || 0);
+        if (!CODE.test(code) || !Number.isInteger(percent) || percent < 1 || percent > 100 || !Number.isInteger(most) || most < 0 || !(ends === 0 || ends > now)) throw new Stop(400, "bad-code");
+        if (!await q("INSERT INTO codes (code, percent, most, ends, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING code", code, percent, most, ends, now).first()) throw new Stop(409, "code-exists");
+        return reply({ ok: true });
+      }
+      case "POST admin/code-live": admin(); await q("UPDATE codes SET live = ? WHERE code = ?", body.live ? 1 : 0, tidy(body.code)).run(); return reply({ ok: true });
       case "POST admin/real": admin(); await q("UPDATE users SET bot = 0, why = '' WHERE id = ?", Number(body.id) || 0).run(); return reply({ ok: true });
       case "POST admin/reset": {
         admin(); const u = await q("SELECT id, email FROM users WHERE id = ?", Number(body.id) || 0).first(); if (!u) throw new Stop(404, "no-user");

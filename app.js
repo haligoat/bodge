@@ -185,7 +185,7 @@ function renderCart() {
     return `<div class="line"><span>${esc(p.name)}<br><small>${fmt(p.price)}</small></span>
       <span class="qty"><button data-dec="${esc(id)}" aria-label="One less">−</button>${q}<button data-inc="${esc(id)}" aria-label="One more">+</button></span></div>`;
   }).join("") : `<p class="empty">Nothing in here yet. <a href="#builder-keyboard">Design a keyboard</a> or <a href="#builder-macropad">a macropad</a>.</p>`;
-  $("cartTotal").textContent = fmt(total);
+  $("cartTotal").textContent = fmt(total); showCode();
   if ($("cartCount").textContent !== "" && !still.matches) $("cartCount").animate([{ transform: "scale(1.5)" }, { transform: "none" }], 260);
   $("cartCount").textContent = count;
 }
@@ -233,6 +233,17 @@ account.onChange(s => {
   if (s.status !== "in") $("orderForm").reset();
 });
 
+// Discount codes: the server decides; this only shows what it said.
+let promo = null; const CODE_SAYS = { "no-code": "That code doesn’t work. Check the spelling.", "code-over": "That code has ended.", "code-used": "You’ve already used that code.", "code-gone": "That code has been used up.", "code-smaller": "You already have 10% off this order, and that’s as good or better.", "slow-down": "Too many tries. Wait 15 minutes and try again." };
+const cartSum = () => r2(Object.entries(cart).reduce((s, [id, q]) => s + (item(id)?.price || 0) * q, 0)), sayCode = (t, bad) => { $("codeMsg").textContent = t; $("codeMsg").classList.toggle("bad", !!bad); };
+const showCode = () => { if (promo) sayCode(`${promo.promo}: ${promo.percent}% off. ${fmt(r2(cartSum() * (100 - promo.percent) / 100))} before shipping.`); };
+async function applyCode() {
+  const v = $("oCode").value.trim(); promo = null; if (!v) { sayCode(""); return true; }
+  $("oApply").disabled = true; try { promo = await account.code(v); $("oCode").value = promo.promo; showCode(); return true; } catch (err) { sayCode(CODE_SAYS[err.message] || "We couldn’t check that code. Try again.", true); return false; } finally { $("oApply").disabled = false; }
+}
+$("oApply").onclick = applyCode; $("oCode").addEventListener("input", () => { promo = null; sayCode(""); });
+$("oCode").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applyCode(); } });
+
 $("orderForm").addEventListener("submit", async e => {
   e.preventDefault();
   const msg = $("orderMsg");
@@ -246,14 +257,15 @@ $("orderForm").addEventListener("submit", async e => {
     return `${buildInfo(b).name}:\n` + b.layout.map(i => `${i.t === "e" ? "knob" : "key " + i.w + "x" + i.h + "u, " + window.bodgeSwitch(i.sw || b.switch).name} @ (${i.x}, ${i.y})`).join("\n");
   });
   if (layouts.length) f.append("layouts", layouts.join("\n\n"));
-  const btn = e.target.querySelector("button"); btn.disabled = true; msg.textContent = "Sending…";
+  const btn = e.target.querySelector("[type=submit]"); btn.disabled = true; msg.textContent = "Sending…";
+  if (!promo && !await applyCode()) { btn.disabled = false; msg.textContent = "Fix or clear the discount code, then send again."; return; }
   try {
     const lines = Object.entries(cart).map(([key, qty]) => { const p = item(key), b = key.startsWith("build:") && builds()[key.slice(6)]; return { key, qty, name: p.name, price: p.price, ...(b ? { build: b } : {}) }; });
     const fields = { name: f.get("name"), address: f.get("address"), notes: f.get("notes"), order: items.join("\n"), total: fmt(total), _subject: `Bodge order: ${fmt(total)}`, ...(f.get("layouts") ? { layouts: f.get("layouts") } : {}) };
-    const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines });
-    cart = {}; save(); renderCart(); $("oNotes").value = "";
+    const sent = await account.order(fields, { name: fields.name, address: fields.address, notes: fields.notes, total, items: lines, ...(promo ? { promo: promo.promo } : {}) });
+    cart = {}; save(); renderCart(); $("oNotes").value = $("oCode").value = ""; promo = null; sayCode("");
     msg.textContent = `Order received${sent?.discount ? `, with ${sent.discount}% off` : ""}. We’ll email you the final total and payment details. You can see it in your account.`; msg.scrollIntoView({ block: "nearest" });
-  } catch (err) { console.error(err); msg.textContent = err.message === "signed-out" ? "You’ve been signed out. Sign in and send it again." : err.message === "slow-down" ? "That’s a lot of orders at once. Try again in an hour." : "We couldn't send your order. Please try again in a moment."; }
+  } catch (err) { console.error(err); if (CODE_SAYS[err.message] && err.message !== "slow-down") { promo = null; sayCode(CODE_SAYS[err.message], true); } msg.textContent = CODE_SAYS[err.message] && err.message !== "slow-down" ? "Your order wasn’t sent: check the discount code." : err.message === "signed-out" ? "You’ve been signed out. Sign in and send it again." : err.message === "slow-down" ? "That’s a lot of orders at once. Try again in an hour." : "We couldn't send your order. Please try again in a moment."; }
   btn.disabled = false;
 });
 

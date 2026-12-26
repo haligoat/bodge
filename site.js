@@ -85,6 +85,9 @@ ${footer()}
     <label>Name<input id="oName" name="name" autocomplete="name" required></label>
     <label>Shipping address<textarea id="oAddr" name="address" rows="3" autocomplete="street-address" required></textarea></label>
     <label>Anything we should know? <textarea id="oNotes" name="notes" placeholder="Case color, key labels…" rows="2"></textarea></label>
+    <label for="oCode">Discount code</label>
+    <div class="code"><input id="oCode" name="promo" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="If you have one"><button id="oApply" class="btn line-btn" type="button">Apply</button></div>
+    <p id="codeMsg" class="msg" role="status"></p>
     <button class="btn big" type="submit">Send order</button>
     <p class="note">You don’t pay now. We email you the final total first.</p>
     <p id="orderMsg" class="msg" role="status"></p>
@@ -160,7 +163,7 @@ ${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=5", "app.js?v=acc1"], builder: ["account.js?v=5", "builder.js?v=dots2"], tiles: ["account.js?v=5", "tilebuilder.js?v=dots2"], terms: ["account.js?v=5"] };
+const pageScripts = { home: ["account.js?v=6", "app.js?v=code1"], builder: ["account.js?v=6", "builder.js?v=dots2"], tiles: ["account.js?v=6", "tilebuilder.js?v=dots2"], terms: ["account.js?v=6"] };
 
 document.title = titles[current];
 const root = document.createElement("div");
