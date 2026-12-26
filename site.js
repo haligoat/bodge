@@ -261,7 +261,7 @@ const returnsView = legal("Shipping and returns", `${dated}
   <p>Please check your address carefully. If a package is lost or arrives damaged, <a href="#contact">contact us</a> and we will sort it out.</p>
 
   <h2>Canceling</h2>
-  <p>You can cancel for free until you pay. After you pay, you can still cancel for a full refund until we start building or order parts made just for you. After that, ask us and we will do what we can.</p>
+  <p>You can cancel for free until we start building your order. Ordering parts made just for you counts as building. If you have already paid, you get a full refund. Once we have started, you can’t cancel, unless we miss the shipping date (see above) or something is wrong with the item (see below).</p>
 
   <h2>Faulty, damaged or wrong items</h2>
   <p>Contact us within 30 days of delivery with a short description and photos. We will repair it, replace it or refund you, and we will pay for return shipping if we need it back. This does not cover damage from drops, liquid, misuse or changes you made.</p>
