@@ -86,6 +86,7 @@
     async newPassword(email, password) { const d = await api("reset", { token: reset, email, key: await keyFrom(email, password) }); reset = null; use(d); },
     async signOut() { const was = { user: state.user, orders: state.orders, last: state.last }; use(null); try { await api("signout", {}); } catch (e) { use(was); throw e; } },
     forgot: email => send("Bodge password help", { email, message: "This person forgot their password. Open your Users page, find them, and send them a new-password link." }),
+    contact: (email, message) => send("Bodge message", { email, message }),
     /** Opens the phone's share sheet, or copies the link. Returns "shared", "copied" or null if they backed out. */
     async share() {
       let how = "shared";
@@ -119,7 +120,7 @@
     const form = () => {
       const up = mode === "up" && !reset, fresh = up || reset;
       const google = state.google && !reset && !IN_APP;
-      if (google && !byMail) return `<h3>${full ? "Sign in or create an account" : "Sign in to order"}</h3><div class="gbox"><div class="gbtn"></div></div><p class="msg" role="status"></p><p class="note">One tap, no password. You stay signed in on this device.</p><button class="textbtn" type="button" data-mail>Use email instead</button>`;
+      if (google && !byMail) return `<h3>${full ? "Sign in or create an account" : "Sign in to order"}</h3><div class="gbox"><div class="gbtn"></div></div><p class="msg" role="status"></p><p class="note">One tap, no password. You stay signed in on this device.</p><p class="note">By making an account you agree to our <a href="#terms" target="_blank">Terms</a> and <a href="#privacy" target="_blank">Privacy Policy</a>. You must be 13 or older.</p><button class="textbtn" type="button" data-mail>Use email instead</button>`;
       return `<h3>${reset ? "Choose a new password" : up ? (full ? "Create your account" : "Create an account to order") : "Welcome back"}</h3>
       ${reset ? "" : `<div class="seg two" role="group" aria-label="Create an account or sign in"><button type="button" data-mode="up" aria-pressed="${up}">New here</button><button type="button" data-mode="in" aria-pressed="${!up}">Sign in</button></div>`}
       <form class="signup" novalidate>${up ? `<label>Name<input name="name" autocomplete="name" maxlength="80" value="${esc(typed.name)}"></label>` : ""}
@@ -127,7 +128,7 @@
       <label>${reset ? "New password" : "Password"}<span class="pass"><input name="password" type="password" autocomplete="${fresh ? "new-password" : "current-password"}" maxlength="200"><button type="button" class="textbtn" data-eye aria-label="Show password">Show</button></span>${fresh ? `<small>8 characters or more</small>` : ""}</label>
       <div class="trap" aria-hidden="true"><label>Leave this empty<input name="bx" tabindex="-1" autocomplete="off"></label></div>
       <button class="btn" type="submit">${reset ? "Save and sign in" : up ? "Create account" : "Sign in"}</button></form>
-      <p class="msg" role="status"></p>${up ? `<p class="note">You stay signed in on this device. Make an account with a friend’s link and they get 10% off one order.</p>` : reset ? "" : `<button class="textbtn" type="button" data-forgot>Forgot your password?</button>`}${google ? `<button class="textbtn" type="button" data-mail>Use Google instead</button>` : ""}`;
+      <p class="msg" role="status"></p>${up ? `<p class="note">You stay signed in on this device. Make an account with a friend’s link and they get 10% off one order.</p><p class="note">By making an account you agree to our <a href="#terms" target="_blank">Terms</a> and <a href="#privacy" target="_blank">Privacy Policy</a>. You must be 13 or older.</p>` : reset ? "" : `<button class="textbtn" type="button" data-forgot>Forgot your password?</button>`}${google ? `<button class="textbtn" type="button" data-mail>Use Google instead</button>` : ""}`;
     };
     const inside = s => {
       const u = s.user, share = (label, cls = "") => `<button class="btn ${cls}" type="button" data-share>${label}</button>`;

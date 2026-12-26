@@ -1,14 +1,14 @@
 // Bodge: the whole site is built here in JavaScript. index.html is only a shell.
-// Routes: #builder-keyboard-<size> and #builder-macropad-<tiles> (tile picker), #builder-custom (free layout), #terms.
+// Routes: #builder-keyboard-<size> and #builder-macropad-<tiles> (tile picker), #builder-custom (free layout), #terms, #privacy, #returns, #contact.
 // Everything else is the home page (#keyboards, #macropads, #custom, #how, #questions, #cart work there).
-const route = () => { const h = location.hash.slice(1); if (h === "builder-custom") return "builder"; if (h.startsWith("builder")) return "tiles"; return h === "terms" ? h : "home"; };
+const route = () => { const h = location.hash.slice(1); if (h === "builder-custom") return "builder"; if (h.startsWith("builder")) return "tiles"; return ["terms", "privacy", "returns", "contact"].includes(h) ? h : "home"; };
 const current = route();
 const isKb = location.hash.includes("keyboard");
 
 const wordmark = (label = "Bodge") => window.BodgeDots.svg("BODGE.", label);
 const header = home => `<header class="top"><a class="logo" href="#">${wordmark("Bodge home")}</a><nav aria-label="Main"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a></nav>
   <div class="tools"><button id="accountBtn" class="textbtn">Sign in</button>${home ? `<button id="cartBtn" class="btn small">Cart <span id="cartCount">0</span></button>` : `<a class="btn small" href="#cart">Cart <span id="cartCount"></span></a>`}</div></header>`;
-const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Low-cost hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
+const footer = () => `<footer class="foot"><canvas id="footSign" aria-hidden="true"></canvas><p>Low-cost hardware, built by hand.</p><nav aria-label="Footer"><a href="#keyboards">Keyboards</a><a href="#macropads">Macropads</a><a href="#custom">Build anything</a><a href="#questions">Questions</a><a href="#contact">Contact</a><a href="#returns">Shipping and returns</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a></nav><small>© <span id="yr"></span> Bodge</small></footer>`;
 
 const homeView = () => `${header(true)}
 <main>
@@ -90,6 +90,7 @@ ${footer()}
     <p id="codeMsg" class="msg" role="status"></p>
     <button class="btn big" type="submit">Send order</button>
     <p class="note">You don’t pay now. We email you the final total first.</p>
+    <p class="note">By sending this you agree to our <a href="#terms" target="_blank">Terms</a> and <a href="#returns" target="_blank">Shipping and returns</a>. Under 18? Get a parent or guardian’s OK first.</p>
     <p id="orderMsg" class="msg" role="status"></p>
   </form>
 </aside>
@@ -123,49 +124,151 @@ const builderView = () => `${header()}
   <p class="note">Drag parts onto the board and move them anywhere. Drag one off, or press Delete, to remove it. Parts snap to a quarter key and turn red if they overlap.</p>
 </div>${panel}</main>`;
 
-const termsView = () => `${header()}
+// ---------- legal pages ----------
+// These describe what the site really does. If the site starts keeping or sending something new, change privacyView too.
+const UPDATED = "December 25, 2026";
+const legal = (title, body) => () => `${header()}
 <main class="legal">
-  <h1>Terms of Service</h1>
-  <p class="muted">Last updated: December 25, 2026</p>
-
-  <h2>1. Who we are</h2>
-  <p>Bodge ("we", "us") sells custom and pre-built hardware through this website. You can reach us by replying to any email we send you about your order.</p>
-
-  <h2>2. Orders</h2>
-  <p>Placing an order through the site sends us a request. An order is not confirmed until we reply by email with the final total and payment details. We may decline or change an order before confirming it, for example if a part is out of stock.</p>
-
-  <h2>3. Prices and payment</h2>
-  <p>Prices are shown in USD and are based on the options you choose (base price, switches, knobs and keycaps). Switch prices follow the retailer prices we list and may change. Payment is arranged by email after we confirm your order. We do not take card details on this website.</p>
-
-  <h2>4. Custom builds</h2>
-  <p>Custom boards are made to the layout and options you choose. We will email you to confirm details such as layout, switch placement and case colour before we start building. Because each build is made to your order, custom items are not returnable for change of mind, but we will fix or replace items that arrive faulty or do not match the confirmed order.</p>
-
-  <h2>5. Delivery</h2>
-  <p>Delivery times and shipping costs will be given in our confirmation email. Risk passes to you when the item is delivered to the address you gave us.</p>
-
-  <h2>6. Faults and returns</h2>
-  <p>If your item is faulty or damaged, contact us within 30 days of delivery with a description and photos. We will repair, replace or refund it at our choice. This does not affect your rights under consumer law where you live.</p>
-
-  <h2>7. Hobby product notice</h2>
-  <p>Bodge products are hobby hardware. Build them with care, follow the included instructions, and do not use them in situations where failure could cause injury, such as medical or safety-critical systems.</p>
-
-  <h2>8. Liability</h2>
-  <p>To the maximum extent permitted by law, our liability for any claim is limited to the amount you paid for the item concerned. We are not liable for indirect or consequential losses.</p>
-
-  <h2>9. Changes</h2>
-  <p>We may update these terms. The version on this page applies to orders placed after the date at the top.</p>
-
-  <h2>10. Your account and your information</h2>
-  <p>We keep your name, email, orders and shipping address so we can build and send what you order. We never see your password. If you sign in with Google, we keep your name and email address from it, nothing else. When you sign up we also check your email's domain and look at your network address for a day to keep bots out. This is stored with Cloudflare, and order and sign-up emails reach us through Formspree. We don’t sell it. One account per person: extra accounts made with email aliases, and accounts made by bots, are refused or removed. To have your account removed, reply to any email from us.</p>
-
-  <h2>11. Governing law</h2>
-  <p>These terms are governed by the laws of the state in the United States where Bodge is based.</p>
+  <h1>${title}</h1>
+  ${body}
 </main>
 ${footer()}`;
+const dated = `<p class="muted">Last updated: ${UPDATED}</p>`;
 
-const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
-const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=7", "app.js?v=txt1"], builder: ["account.js?v=7", "builder.js?v=txt1"], tiles: ["account.js?v=7", "tilebuilder.js?v=txt1"], terms: ["account.js?v=7"] };
+const termsView = legal("Terms of Service", `${dated}
+  <p>These terms cover buying from Bodge and using this website. Our <a href="#returns">Shipping and returns</a> page is part of them. How we handle your information is in the <a href="#privacy">Privacy Policy</a>.</p>
+
+  <h2>1. Who we are</h2>
+  <p>Bodge ("we", "us") is a small shop that sells custom and pre-built hardware through this website. You can reach us on the <a href="#contact">Contact</a> page or by replying to any email from us.</p>
+
+  <h2>2. Who can order</h2>
+  <p>You must be 13 or older to make an account. If you are under 18, a parent or guardian must agree to these terms and approve your order before you send it.</p>
+
+  <h2>3. Your account</h2>
+  <p>One account per person. Give us a real email address and keep your password to yourself. We may refuse or remove extra accounts made with email aliases, accounts made by bots, and accounts used to misuse discounts or the site.</p>
+
+  <h2>4. Orders</h2>
+  <p>Sending an order through the site is a request. It is confirmed only when we reply by email with the final total and payment details and you accept. We may decline or change an order before then, for example if a part is out of stock or a price on the site was wrong.</p>
+
+  <h2>5. Prices and payment</h2>
+  <p>Prices are in US dollars and do not include shipping. Any sales tax we have to collect is added to the final total. Prices may change, but not for an order we have already confirmed. Payment is arranged by email. We do not take card details on this website.</p>
+
+  <h2>6. Discounts</h2>
+  <p>When a friend makes an account with your link, you get 10% off one order, once per account. Discount codes work once per customer and may have an end date or a limited number of uses. Only one discount applies to an order, and discounts have no cash value.</p>
+
+  <h2>7. Custom builds</h2>
+  <p>Custom boards are made to the layout and options you choose, so please check them before you confirm. Pictures on the site are drawings: colors and small details may differ, and 3D printed parts show fine layer lines. Custom key labels may be printed as stickers.</p>
+  <p>You are responsible for the text you ask us to put on keys. Do not ask for anything illegal, hateful, or that copies someone else’s logo or brand without permission. We may refuse it.</p>
+
+  <h2>8. Using the product safely</h2>
+  <p>Bodge products are hobby hardware. They contain small parts that can be a choking hazard, and they are not toys or made for children 12 and under. Keep them dry, follow any instructions we send, and do not use them where a failure could hurt someone, such as medical or safety equipment.</p>
+
+  <h2>9. Using the website</h2>
+  <p>Do not break into the site, overload it, use bots to make accounts or orders, or try to see other people’s information.</p>
+
+  <h2>10. Warranty and liability</h2>
+  <p>We fix faulty items as described in <a href="#returns">Shipping and returns</a>. Apart from that, and as far as the law allows, products and this website are provided as they are, without other warranties. As far as the law allows, our liability for any claim is limited to what you paid for the item concerned, and we are not liable for indirect losses. Nothing here takes away rights the law says you keep.</p>
+
+  <h2>11. Other companies’ names</h2>
+  <p>Switch, controller and other product names belong to their owners. We use them only to say what a part is. Those companies do not run or endorse Bodge.</p>
+
+  <h2>12. Governing law</h2>
+  <p>These terms are governed by the laws of the state in the United States where Bodge is based. If something goes wrong, please contact us first so we can try to fix it.</p>
+
+  <h2>13. Changes</h2>
+  <p>We may update these terms. The version on this page when you send an order is the one that applies to it.</p>`);
+
+const privacyView = legal("Privacy Policy", `${dated}
+  <p><strong>The short version:</strong> we keep what we need to make and send your order. We do not sell your information, show ads, or follow you around other websites.</p>
+
+  <h2>1. What we collect</h2>
+  <ul>
+    <li><strong>Account:</strong> your name, email address, your share link code, whose link you joined with, and when you joined and last visited.</li>
+    <li><strong>Password:</strong> never the password itself. Your browser turns it into a scrambled key, and we keep only a scrambled copy of that.</li>
+    <li><strong>Orders:</strong> the name and shipping address you give, your notes, what you ordered (including any words you put on keys), the price and any discount.</li>
+    <li><strong>Messages:</strong> your email address and what you write when you contact us or ask for password help.</li>
+    <li><strong>Bot checks:</strong> your network (IP) address, how quickly the sign-up form was filled in, and how many taps, clicks and key presses were made (not which keys). We also look up whether your email’s domain can receive mail.</li>
+    <li><strong>Visits:</strong> Cloudflare counts visits and page speed for us. That includes the page, your browser type, country, and the site you came from.</li>
+    <li><strong>Google sign-in,</strong> if we offer it and you use it: your name, email address and a Google account number.</li>
+  </ul>
+  <p>We never ask for card numbers on this website.</p>
+
+  <h2>2. What we use it for</h2>
+  <p>To run your account, make and ship orders, email you about them, give discounts, answer you, stop bots and misuse, and keep the site working. We do not send marketing emails.</p>
+
+  <h2>3. Who else handles it</h2>
+  <ul>
+    <li><strong>Cloudflare</strong> hosts the website, accounts and orders, and counts visits.</li>
+    <li><strong>Formspree</strong> emails sign-ups, orders and messages to us.</li>
+    <li><strong>Google</strong> supplies the site’s font, so it receives your network address when a page loads. It also handles Google sign-in if you use it.</li>
+    <li><strong>Our email provider</strong> holds the emails we send each other.</li>
+    <li><strong>The shipping company</strong> gets your name and address so your order can reach you.</li>
+    <li><strong>The payment service</strong> you choose handles your payment under its own privacy policy.</li>
+  </ul>
+  <p>We may also share information if the law requires it. We do not sell it or share it for advertising. A friend whose link you used can see that someone joined, but not who.</p>
+
+  <h2>4. Cookies and browser storage</h2>
+  <p>We set one cookie, which keeps you signed in for up to a year after your last visit. Signing out removes it. Your browser also remembers your cart, your designs, the link you came from, and basic account details so pages load faster. You can clear these in your browser settings. We do not use advertising cookies.</p>
+
+  <h2>5. How long we keep it</h2>
+  <ul>
+    <li><strong>Account:</strong> until you ask us to remove it.</li>
+    <li><strong>Orders:</strong> as long as we need them for our records, such as repairs and taxes, even if your account is removed.</li>
+    <li><strong>Network addresses</strong> from bot checks: about a day.</li>
+    <li><strong>Removed accounts:</strong> the name and email stay on a removal list for about 30 days.</li>
+    <li><strong>Emails and messages:</strong> until we delete them. You can ask us to.</li>
+  </ul>
+
+  <h2>6. Your choices</h2>
+  <p>You can ask to see, correct or delete your information, wherever you live. Use the <a href="#contact">Contact</a> page with the email address on your account, or reply to any email from us. We will check it is really you, and tell you if there is something we must keep. Asking will never change how we treat you or your price.</p>
+
+  <h2>7. Do Not Track</h2>
+  <p>We do not track you across other websites, so the site works the same way whether or not your browser sends a Do Not Track signal. We do not let other companies use this site for ads.</p>
+
+  <h2>8. Children</h2>
+  <p>Bodge is not for children under 13, and we do not knowingly collect their information. If you think a child under 13 has given us some, <a href="#contact">tell us</a> and we will delete it. If you are 13 to 17, please read this with a parent or guardian.</p>
+
+  <h2>9. Keeping it safe</h2>
+  <p>The site uses an encrypted connection, passwords are scrambled, and only the shop can open the orders page. No website is perfectly safe. If your information is ever exposed, we will tell you as the law requires.</p>
+
+  <h2>10. Outside the United States</h2>
+  <p>We are in the United States, and your information is handled there and wherever the companies above work.</p>
+
+  <h2>11. Changes</h2>
+  <p>If we change this policy, we will post the new version here and update the date at the top.</p>`);
+
+const returnsView = legal("Shipping and returns", `${dated}
+  <h2>Shipping</h2>
+  <p>Shipping is not included in the prices on the site. We email you the shipping cost and an expected ship date before you pay. Everything is made to order, so it takes time to build.</p>
+  <p>If we cannot ship by the date we gave you, or within 30 days of payment if we gave no date, we will email you a new date. You can then wait, or cancel for a full refund.</p>
+  <p>Please check your address carefully. If a package is lost or arrives damaged, <a href="#contact">contact us</a> and we will sort it out.</p>
+
+  <h2>Canceling</h2>
+  <p>You can cancel for free until you pay. After you pay, you can still cancel for a full refund until we start building or order parts made just for you. After that, ask us and we will do what we can.</p>
+
+  <h2>Faulty, damaged or wrong items</h2>
+  <p>Contact us within 30 days of delivery with a short description and photos. We will repair it, replace it or refund you, and we will pay for return shipping if we need it back. This does not cover damage from drops, liquid, misuse or changes you made.</p>
+
+  <h2>Changed your mind</h2>
+  <p>Each order is made to your choices, so we cannot take it back just because you changed your mind. This does not affect any rights you have under the law where you live.</p>
+
+  <h2>Refunds</h2>
+  <p>Refunds go back the way you paid, as soon as we can after we agree to them.</p>`);
+
+const contactView = legal("Contact", `<p>Ask about an order, get help with something that broke, or ask us to show, fix or delete your information. We reply by email.</p>
+  <form id="contactForm" class="contact">
+    <label>Your email<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+    <label>Message<textarea name="message" rows="6" maxlength="3000" required></textarea></label>
+    <div class="trap" aria-hidden="true"><label>Leave this empty<input name="bx" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn" type="submit">Send message</button>
+    <p class="msg" role="status"></p>
+    <p class="note">Please don’t send passwords or card numbers. See our <a href="#privacy">Privacy Policy</a>.</p>
+  </form>`);
+
+const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
+const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge", privacy: "Privacy Policy · Bodge", returns: "Shipping and returns · Bodge", contact: "Contact · Bodge" };
+const pageScripts = { home: ["account.js?v=8", "app.js?v=txt1"], builder: ["account.js?v=8", "builder.js?v=txt1"], tiles: ["account.js?v=8", "tilebuilder.js?v=txt1"], terms: ["account.js?v=8"] };
+pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = titles[current];
 const root = document.createElement("div");
@@ -183,6 +286,15 @@ for (const src of pageScripts[current]) {
   s.src = src; s.async = false; // keep the order: account.js before app.js
   document.body.append(s);
 }
+const contact = document.getElementById("contactForm");
+if (contact) contact.addEventListener("submit", async e => {
+  e.preventDefault(); const f = contact.elements, btn = contact.querySelector("[type=submit]"), msg = contact.querySelector(".msg"), say = (t, bad) => { msg.textContent = t; msg.classList.toggle("bad", !!bad); };
+  if (f.bx.value) return;   // a box people can't see: only bots fill it
+  btn.disabled = true; say("Sending…");
+  try { await window.BodgeAccount.contact(f.email.value.trim(), f.message.value.trim()); f.message.value = ""; say("Sent. We’ll reply by email."); }
+  catch (err) { console.error(err); say("That didn’t send. Try again in a moment.", true); }
+  btn.disabled = false;
+});
 // Moving between pages needs a fresh build; moving within a page (#macropads, #cart) does not.
 let at = location.hash;
 addEventListener("hashchange", () => { const was = at; at = location.hash; if (route() !== current || (current === "tiles" && at.includes("keyboard") !== was.includes("keyboard"))) window.BodgeMotion.wipe(true).then(() => { scrollTo(0, 0); location.reload(); }); });
