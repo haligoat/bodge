@@ -168,8 +168,8 @@ input,select,textarea{width:100%;min-height:48px;padding:10px 14px;border:2px so
 input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:3px solid var(--red);outline-offset:1px}
 select:disabled{opacity:.6}input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--red);margin:0}
 form{display:grid;gap:14px}label{font-weight:700}label>input,label>textarea{margin-top:4px;font-weight:400;display:block}
-.cart{position:fixed;inset:0 0 0 auto;width:min(480px,100%);z-index:20;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);padding:20px 28px 40px;transform:translateX(100%);visibility:hidden;transition:transform .34s cubic-bezier(.2,.9,.2,1),visibility .34s}
-.cart.open{transform:none;visibility:visible}.cart.open .line{animation:slide .4s .1s cubic-bezier(.2,.9,.2,1) both}
+.cart{will-change:transform;contain:layout paint style;position:fixed;inset:0 0 0 auto;width:min(480px,100%);z-index:20;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);padding:20px 28px 40px;transform:translateX(100%);visibility:hidden;transition:transform .34s cubic-bezier(.2,.9,.2,1),visibility .34s}
+.cart.open{transform:none;visibility:visible;transition:transform .34s cubic-bezier(.2,.9,.2,1)}.cart.open .line{animation:slide .4s .1s cubic-bezier(.2,.9,.2,1) both}
 @keyframes slide{from{transform:translateX(60px);opacity:0}}
 .cart-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.cart h2{font-size:1.7rem}
 .x{width:46px;height:46px;border:0;border-radius:var(--r);background:none;font-size:1.8rem;line-height:1}.x:hover{background:var(--grey)}
@@ -179,6 +179,8 @@ form{display:grid;gap:14px}label{font-weight:700}label>input,label>textarea{marg
 .empty{padding-block:20px}
 .account{background:var(--grey);border-radius:12px;padding:20px;margin-block:8px 24px}.account p{margin-block:4px 14px}.account p:last-child{margin-bottom:0}.account .btn{width:100%}.account summary{cursor:pointer;padding-block:8px}.msg:empty{display:none}.msg{font-weight:700}
 .acct h3{font-size:1.3rem;margin-bottom:12px}.acct>.btn,.acct form .btn,.acct .block .btn{width:100%}.acct .who{margin:-10px 0 18px;color:var(--soft);overflow-wrap:anywhere}.acct .block{background:var(--grey);border-radius:12px;padding:20px;margin-block:18px 28px}.acct .block p{margin-bottom:14px}.acct .block .msg{margin:12px 0 0}.acct .note{margin-top:16px}.acct .textbtn{margin-top:12px}
+.gbox{min-height:44px;margin-bottom:14px}.gbox.gone{display:none}.gbtn{display:grid;color-scheme:light}.account>.textbtn,.acct>.textbtn{margin-right:18px}
+.in>*{animation:soft .32s var(--out) both}@keyframes soft{from{opacity:0;transform:translateY(8px)}}
 .seg.two{display:flex;width:100%;margin-bottom:18px}.seg.two button{flex:1}.signup small{display:block;font-weight:400;color:var(--soft);font-size:14px;margin-top:4px}.msg.bad{color:#b81200}.signup+.msg{margin-top:14px}
 .pass{position:relative;display:block;margin-top:4px;font-weight:400}.pass input{padding-right:76px}.pass .textbtn{position:absolute;right:12px;top:2px;margin:0;font-size:14px}.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .past{display:flex;justify-content:space-between;align-items:start;gap:16px;padding-block:14px;border-bottom:1px solid var(--rule);line-height:1.45;font-size:15px}.past small{display:block;color:var(--soft);font-size:14px}.tag{flex:none;background:var(--ink);color:#fff;border-radius:6px;padding:3px 9px;font-size:13px;font-weight:700}

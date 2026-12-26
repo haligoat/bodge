@@ -151,7 +151,7 @@ const termsView = () => `${header()}
   <p>We may update these terms. The version on this page applies to orders placed after the date at the top.</p>
 
   <h2>10. Your account and your information</h2>
-  <p>We keep your name, email, orders and shipping address so we can build and send what you order. We never see your password. When you sign up we also check your email's domain and look at your network address for a day to keep bots out. This is stored with Cloudflare, and order and sign-up emails reach us through Formspree. We don’t sell it. One account per person: extra accounts made with email aliases, and accounts made by bots, are refused or removed. To have your account removed, reply to any email from us.</p>
+  <p>We keep your name, email, orders and shipping address so we can build and send what you order. We never see your password. If you sign in with Google, we keep your name and email address from it, nothing else. When you sign up we also check your email's domain and look at your network address for a day to keep bots out. This is stored with Cloudflare, and order and sign-up emails reach us through Formspree. We don’t sell it. One account per person: extra accounts made with email aliases, and accounts made by bots, are refused or removed. To have your account removed, reply to any email from us.</p>
 
   <h2>11. Governing law</h2>
   <p>These terms are governed by the laws of the state in the United States where Bodge is based.</p>
@@ -160,7 +160,7 @@ ${footer()}`;
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView };
 const titles = { home: "Bodge", builder: "Build anything · Bodge", tiles: (isKb ? "Keyboard" : "Macropad") + " builder · Bodge", terms: "Terms of Service · Bodge" };
-const pageScripts = { home: ["account.js?v=4", "app.js?v=acc1"], builder: ["account.js?v=4", "builder.js?v=dots2"], tiles: ["account.js?v=4", "tilebuilder.js?v=dots2"], terms: ["account.js?v=4"] };
+const pageScripts = { home: ["account.js?v=5", "app.js?v=acc1"], builder: ["account.js?v=5", "builder.js?v=dots2"], tiles: ["account.js?v=5", "tilebuilder.js?v=dots2"], terms: ["account.js?v=5"] };
 
 document.title = titles[current];
 const root = document.createElement("div");

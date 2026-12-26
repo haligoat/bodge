@@ -1,6 +1,8 @@
 // The account server: a Cloudflare Pages Function with a D1 database bound as DB. Everything under /api/ lands here.
 // Passwords never arrive: the browser sends a key made from the password (see account.js), and only a salted hash of that is kept.
 // The shop's own account is the one row with admin = 1. Nothing here can set that: it is put in the database by hand (accounts/owner.mjs).
+// Google sign-in: paste the client ID here (it is public, it ends in .apps.googleusercontent.com). Empty: the Google button stays hidden.
+const GOOGLE = "";
 const DAY = 864e5, YEAR = 365 * DAY, COOKIE = "__Host-bodge";
 const STATUS = ["new", "emailed", "paid", "building", "shipped", "done", "cancelled"];
 export const SCHEMA = [
@@ -8,6 +10,7 @@ export const SCHEMA = [
   `CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON users (admin) WHERE admin = 1`,
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL, renewed INTEGER NOT NULL, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS google (sub TEXT PRIMARY KEY, user INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user INTEGER NOT NULL, code TEXT NOT NULL, email TEXT NOT NULL, at INTEGER NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, notes TEXT NOT NULL, total REAL NOT NULL, items TEXT NOT NULL, discount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'new')`,
   `CREATE TABLE IF NOT EXISTS tries (k TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS removed (at INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, why TEXT NOT NULL)`,
@@ -37,6 +40,22 @@ export function inboxOf(email) {
   return a + "@" + d;
 }
 
+// ---------- Google ----------
+let certs = { at: 0, keys: [] };
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), part = s => JSON.parse(new TextDecoder().decode(b64(s)));
+/** Checks that Google really signed this, for this site, just now, for an email it has confirmed. */
+async function fromGoogle(token, client) {
+  const no = new Stop(401, "bad-google"), [h, p, s] = typeof token === "string" && token.length < 5000 ? token.split(".") : []; if (!client || !s) throw no;
+  let head, d, sig; try { head = part(h); d = part(p); sig = b64(s); } catch { throw no; }
+  if (head.alg !== "RS256") throw no;
+  if (!certs.keys.some(k => k.kid === head.kid) && Date.now() - certs.at > 6e4 || Date.now() - certs.at > 36e5) certs = { at: Date.now(), keys: (await (await fetch("https://www.googleapis.com/oauth2/v3/certs", { signal: AbortSignal.timeout(4000) })).json()).keys };
+  const jwk = certs.keys.find(k => k.kid === head.kid); if (!jwk) throw no;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]), now = Date.now() / 1000;
+  if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sig, new TextEncoder().encode(h + "." + p))) throw no;
+  if (d.aud !== client || !["accounts.google.com", "https://accounts.google.com"].includes(d.iss) || !(d.exp > now - 60) || !(d.iat < now + 60) || d.email_verified !== true || !d.sub) throw no;
+  return d;
+}
+
 // ---------- bots ----------
 const THROWAWAY = /(^|\.)(mailinator\.com|guerrillamail\.(com|net|org|biz|de|info)|guerrillamailblock\.com|sharklasers\.com|grr\.la|10minutemail\.(com|net)|temp-mail\.(org|io)|tempmail\.(com|net|dev|plus)|tempmailo\.com|tempail\.com|throwawaymail\.com|yopmail\.(com|net|fr)|trashmail\.(com|de|net)|getnada\.com|nada\.email|dispostable\.com|maildrop\.cc|mailnesia\.com|mintemail\.com|fakeinbox\.com|emailondeck\.com|moakt\.(com|cc)|mohmal\.com|spamgourmet\.com|mailcatch\.com|discard\.email|burnermail\.io|inboxkitten\.com|mail\.tm|1secmail\.(com|net|org)|tmpmail\.(org|net)|minuteinbox\.com|dropmail\.me|33mail\.com)$/;
 /** Can this domain get email at all? Only the domain is looked up. If the lookup itself fails, the answer is yes. */
@@ -53,7 +72,7 @@ function hints(form, name, near) {
   const w = [];
   if (!(form.ms >= 2500)) w.push([1, "filled in too fast"]);
   if (!(form.moves >= 3)) w.push([1, "no typing or clicks"]);
-  if (near >= 3) w.push([near >= 6 ? 2 : 1, `${near + 1} sign-ups from one network in a day`]);
+  if (near >= 3) w.push([1, `${near + 1} sign-ups from one network in a day`]);
   if (/https?:|www\.|\.(com|ru|xyz|top|click)\b|[<>{}[\]]/i.test(name)) w.push([2, "a link or code as a name"]);
   if (/[bcdfghjklmnpqrstvwxz]{7}/i.test(name) || /[a-z][A-Z][a-z]*[A-Z][a-z]*[A-Z]/.test(name)) w.push([1, "a random-looking name"]);
   return { bot: w.reduce((s, x) => s + x[0], 0), why: w.map(x => x[1]).join(", ") };
@@ -64,7 +83,7 @@ export async function onRequest({ request, env }) {
   const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
   const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers });
   try {
-    const db = env.DB; if (!db) throw new Stop(503, "no-database");
+    const db = env.DB, client = env.GOOGLE_CLIENT_ID || GOOGLE; if (!db) throw new Stop(503, "no-database");
     await setup(db);
     const url = new URL(request.url), now = Date.now(), ip = request.headers.get("cf-connecting-ip") || "local", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
     const q = (sql, ...a) => db.prepare(sql).bind(...a);
@@ -98,7 +117,7 @@ export async function onRequest({ request, env }) {
       if (n.n >= max) throw new Stop(429, "slow-down");
       await db.batch([q("INSERT INTO tries (k, at) VALUES (?, ?)", k, now), q("DELETE FROM tries WHERE at < ?", now - DAY)]);
     };
-    const drop = (id, why) => [q("INSERT INTO removed (at, name, email, why) SELECT ?, name, email, ? FROM users WHERE id = ?", now, why, id), q("DELETE FROM sessions WHERE user = ?", id), q("DELETE FROM resets WHERE user = ?", id), q("DELETE FROM users WHERE id = ? AND admin = 0", id)];
+    const drop = (id, why) => [q("INSERT INTO removed (at, name, email, why) SELECT ?, name, email, ? FROM users WHERE id = ?", now, why, id), q("DELETE FROM sessions WHERE user = ?", id), q("DELETE FROM resets WHERE user = ?", id), q("DELETE FROM google WHERE user = ?", id), q("DELETE FROM users WHERE id = ? AND admin = 0", id)];
     /** Clears out flagged accounts that are a day old and never ordered. */
     const sweep = async () => {
       const { results } = await q(`SELECT id, why FROM users u WHERE ${FLAGGED} AND created < ? AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user = u.id) LIMIT 10`, now - DAY).all();
@@ -112,7 +131,7 @@ export async function onRequest({ request, env }) {
     };
 
     switch (route) {
-      case "GET me": return reply(me ? await who(me.id) : { user: null });
+      case "GET me": return reply({ ...(me ? await who(me.id) : { user: null }), google: client || null });
 
       case "POST signup": {
         const name = text(body.name, 80), email = mail(body.email), inbox = inboxOf(email), key = keyOf(body.key); if (!name) throw new Stop(400, "bad-name");
@@ -120,10 +139,11 @@ export async function onRequest({ request, env }) {
         const old = await q("SELECT * FROM users WHERE inbox = ?", inbox).first();
         if (old) {   // already a customer: the right password just signs them in
           await limit(`in:${net}:${inbox}`, 8, 15);
+          if (client && old.hash === "google") throw new Stop(401, "use-google");
           if (!same(await sha(old.salt + key), old.hash)) throw new Stop(409, "have-account");
           await signIn(old.id); return reply(await who(old.id));
         }
-        await limit("new:" + net, 10, 60);
+        await limit("new:" + net, 30, 60);
         if (body.website || body.auto) throw new Stop(400, "bot");          // filled the box people can't see, or a browser driven by a script
         const domain = email.split("@")[1]; if (THROWAWAY.test(domain)) throw new Stop(400, "throwaway-email");
         if (!env.LOCAL && !(await getsMail(domain))) throw new Stop(400, "no-such-email");
@@ -134,10 +154,30 @@ export async function onRequest({ request, env }) {
         if (!r) throw new Stop(409, "have-account");
         await signIn(r.id); return reply({ ...(await who(r.id)), created: bot < 2, ref });   // "created" makes the browser email the shop: not for bots
       }
+      case "POST google": {
+        await limit("in:" + net, 60, 15);
+        const g = await fromGoogle(body.credential, client), email = mail(g.email), inbox = inboxOf(email);
+        const known = await q("SELECT u.id FROM google g JOIN users u ON u.id = g.user WHERE g.sub = ?", g.sub).first();
+        if (known) { await signIn(known.id); return reply(await who(known.id)); }
+        const old = await q("SELECT id, email FROM users WHERE inbox = ?", inbox).first();
+        if (old) {
+          // Google has confirmed this inbox; the password account never was. So it becomes theirs, and any password or sign-in made before stops working.
+          if (old.email !== email && !inbox.endsWith("@gmail.com")) throw new Stop(409, "have-account");
+          await db.batch([q("UPDATE users SET salt = 'google', hash = 'google', bot = 0, why = '' WHERE id = ?", old.id), q("DELETE FROM sessions WHERE user = ?", old.id), q("DELETE FROM resets WHERE user = ?", old.id), q("DELETE FROM google WHERE user = ?", old.id), q("INSERT INTO google (sub, user) VALUES (?, ?)", g.sub, old.id)]);
+          await signIn(old.id); return reply(await who(old.id));
+        }
+        await limit("new:" + net, 30, 60); if (THROWAWAY.test(email.split("@")[1])) throw new Stop(400, "throwaway-email");
+        const ref = /^[A-Z2-9]{8}$/.test(body.ref) ? (await q("SELECT code FROM users WHERE code = ?", body.ref).first())?.code ?? null : null;
+        const r = await q("INSERT INTO users (code, name, email, inbox, salt, hash, ref, net, created, seen) VALUES (?, ?, ?, ?, 'google', 'google', ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id", letters(8), text(g.name, 80) || email.split("@")[0], email, inbox, ref, net, now, now).first();
+        if (!r) throw new Stop(409, "have-account");
+        await q("INSERT INTO google (sub, user) VALUES (?, ?)", g.sub, r.id).run();
+        await signIn(r.id); return reply({ ...(await who(r.id)), created: true, ref });
+      }
       case "POST signin": {
         const inbox = inboxOf(mail(body.email)), key = keyOf(body.key);
         await limit("in:" + net, 40, 15); await limit(`in:${net}:${inbox}`, 8, 15); await limit("to:" + inbox, 60, 60);
         const u = await q("SELECT * FROM users WHERE inbox = ?", inbox).first();
+        if (client && u?.hash === "google") throw new Stop(401, "use-google");
         if (!same(await sha((u?.salt || "none") + key), u?.hash || "0".repeat(64))) throw new Stop(401, "wrong-login");
         await signIn(u.id); return reply(await who(u.id));
       }
