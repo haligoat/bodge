@@ -161,6 +161,7 @@ function renderPads() {
 /** The lines that quote a price. Drawn again if the switches we have change (bodge:have). */
 function facts() {
   document.querySelectorAll("[data-pad]").forEach(a => { a.querySelector("p").textContent = fmt(BB.priceOf(BB.macroParts(a.dataset.pad.split(","))).total); });
+  $("hotEach").textContent = fmt(window.bodgeSocket());
   $("customFrom").textContent = `From ${fmt(minBuild(1))} for a single key.`;
   const S = cfg.build.switches, n = g => S.filter(s => window.bodgeGroup(s) === g).length, lo = window.bodgeEach(window.bodgeCheapest());
   $("swFacts").textContent = `${S.length} kinds, from ${fmt(lo)} each: ${n("silent")} silent, ${n("clicky")} clicky and ${n("medium")} in between. You can even mix them, one key at a time.${S.some(s => window.bodgeByPack(s)) ? " Ones we don’t have here are bought for your order, in whole packs." : ""}`;

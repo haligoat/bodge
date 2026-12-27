@@ -57,13 +57,14 @@ function boardOf(b) {
   if (typeof b !== "object" || !Array.isArray(b.layout) || !b.layout.length) throw new Stop(400, "bad-order");
   if (b.layout.length > 150) throw new Stop(400, "too-many-keys");
   const tiles = b.tiles == null ? null : b.tiles; if (tiles && !(Array.isArray(tiles) && tiles.length && tiles.length <= 12 && tiles.every(t => typeof t === "string" && /^[A-Z0-9]{1,3}$/.test(t)))) throw new Stop(400, "bad-order");
+  if (b.hot != null && typeof b.hot !== "boolean") throw new Stop(400, "bad-order");   // hot-swap sockets
   const layout = b.layout.map(i => {
     if (!i || (i.t !== "k" && i.t !== "e")) throw new Stop(400, "bad-order");
     const r = { t: i.t, x: between(i.x, 0, 40), y: between(i.y, 0, 20), w: between(i.w, .5, 8), h: between(i.h, .5, 8) };
     if (short(i.sw)) r.sw = i.sw; if (typeof i.txt === "string") { r.txt = text(i.txt, 20); if (typeof i.was === "string") r.was = text(i.was, 20); }
     return r;
   });
-  return { ...(b.name ? { name: text(b.name, 80) } : {}), keycaps: short(b.keycaps) || "none", switch: short(b.switch), ...(tiles ? { tiles } : {}), layout };
+  return { ...(b.name ? { name: text(b.name, 80) } : {}), keycaps: short(b.keycaps) || "none", switch: short(b.switch), ...(b.hot && layout.some(i => i.t === "k") ? { hot: true } : {}), ...(tiles ? { tiles } : {}), layout };
 }
 /** The switches we have already bought, from the "have:<id>" rows /admin writes in the keys table. */
 const haveOf = rows => { const ids = rows.map(r => r.name.slice(5)); return window.BODGE.build.switches.map(s => s.id).filter(id => ids.includes(id)); };
@@ -111,14 +112,15 @@ const orderLines = o => {
 
 /** What has to be bought for an order. Prints, wire and shipping boxes are left out: we have those. */
 const buyLines = o => {
-  const boards = new Map(), switches = new Map(), had = new Set(o.items.flatMap(i => i?.build?.have || [])), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n); let own = 0, usbc = 0, knobs = 0, diodes = 0;
+  const boards = new Map(), switches = new Map(), had = new Set(o.items.flatMap(i => i?.build?.have || [])), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n); let own = 0, sockets = 0, usbc = 0, knobs = 0, diodes = 0;
   for (const { qty, build: b } of o.items.filter(i => i?.build)) {
     const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined);
-    if (b.tiles) for (const t of ["P", ...b.tiles]) add(boards, t, qty); else own++;
+    if (b.tiles) for (const t of ["P", ...b.tiles]) add(boards, b.hot && window.BODGE_TILES.tiles.find(x => x.id === t)?.keys.some(q => !q.encoder) ? t + " hot-swap" : t, qty); else own++;
     for (const k of b.layout) if (k.t === "k") add(switches, window.bodgeSwitch(k.sw || b.switch), qty);
+    if (b.hot) sockets += pr.k * qty;
     usbc += qty; knobs += pr.e * qty; if (pr.parts?.diodes) diodes += (pr.k + (b.tiles ? 3 * pr.e : 0)) * qty;
   }
-  return ["", "**Needs to be purchased**", boards.size && `• Boards: ${[...boards].map(([t, n]) => t + (n > 1 ? " × " + n : "")).join(", ")} (use spares first)`, own && `• ${own} custom board design${own > 1 ? "s" : ""} from JLCPCB`,
+  return ["", "**Needs to be purchased**", boards.size && `• Boards: ${[...boards].map(([t, n]) => t + (n > 1 ? " × " + n : "")).join(", ")} (use spares first)`, own && `• ${own} custom board design${own > 1 ? "s" : ""} from JLCPCB`, sockets && `• ${sockets} × Kailh MX hot-swap socket (online, not at Micro Center)`,
     ...[...switches].map(([w, n]) => `• ${n} × ${w.name} switches (${had.has(w.id) ? "already bought, count them first: " : ""}${Math.ceil(n / (w.pack || 45))} pack${n > (w.pack || 45) ? "s" : ""} of ${w.pack || 45}, ${w.store || "Micro Center"})`), `• ${usbc} × USB-C controller`, knobs && `• ${knobs} × knob`, diodes && `• ${diodes} × diode`].filter(l => l || l === "");
 };
 

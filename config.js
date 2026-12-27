@@ -60,6 +60,9 @@ window.BODGE = {
     // tileLink: wire between two tiles, soldered from hookup wire (estimated, Micro Center). Every tile build needs diodes.
     tileFirst: 3.2, tileBoard: 5.1, tileBatch: 5, tileLink: 0.3,
     stab: 0.17,             // stabilizer wire for each key 2u or wider: 16 inches of a $3 stick covers 8 (the rest is printed)
+    // Hot-swap (a build with `hot: true`): a Kailh MX socket (CPG151101S11) under every key, so switches pull out without soldering. Same price for every kind of switch.
+    // Web search Dec 27 2026: $10.00 to $12.50 per 100 in small packs, about $0.06 each by the 500. Not sold at Micro Center (stock and prices unconfirmed).
+    socket: 0.125,
     encoder: 3,             // rotary encoder (knob), estimated: confirm the Micro Center price
     whole: true,            // each switch costs a whole number of cents, so what is on screen adds up
     copies: true,           // JLC always makes 5 of a one-off board, so copies 2 to 5 don't pay for it again
@@ -90,12 +93,14 @@ const bodgePacks = (keys, main, qty, have) => {
   const packs = [...n].map(([s, k]) => ({ s, n: k, packs: Math.ceil(k / (s.pack || window.BODGE.build.packSize)) }));
   return { loose, packs, price: bodgeCents(packs.reduce((a, p) => a + p.packs * window.bodgePack(p.s), 0)), cost: packs.reduce((a, p) => a + p.packs * p.s.packPrice, 0) };
 };
-/** at: when the order was sent, to use the price list of that moment. Left out: today's. have: the switches we had then. */
-window.bodgePrice = (layout, keycaps, switchId, tiles, at, have) => {
+/** What a hot-swap socket costs the customer for one key, in whole cents. */
+window.bodgeSocket = () => bodgeCents(window.BODGE.build.socket * (1 + window.BODGE.build.margin));
+/** at: when the order was sent, to use the price list of that moment. Left out: today's. have: the switches we had then. hot: sockets under the switches. */
+window.bodgePrice = (layout, keycaps, switchId, tiles, at, have, hot) => {
   if (keycaps === "none" || keycaps === false || !keycaps) keycaps = "none"; else keycaps = "printed";   // older saved builds used other names
   const P = { knobPins: 3, ...window.BODGE.build, ...(at ? window.BODGE.build.was.find(([until]) => new Date(at) < new Date(until))?.[1] : null) }, U = 19.05, r2 = bodgeCents, up = n => n * (1 + P.margin);
   const keys = layout.filter(i => i.t === "k"), k = keys.length, e = layout.filter(i => i.t === "e").length;
-  if (!k && !e) return { k, e, base: 0, boards: 0, controller: 0, switches: 0, knobs: 0, caps: 0, total: 0, again: 0, cost: 0 };
+  if (!k && !e) return { k, e, base: 0, boards: 0, controller: 0, switches: 0, sockets: 0, knobs: 0, caps: 0, total: 0, again: 0, cost: 0 };
   const W = Math.max(...layout.map(i => i.x + (i.w || 1))) - Math.min(...layout.map(i => i.x));
   const H = Math.max(...layout.map(i => i.y + (i.h || 1))) - Math.min(...layout.map(i => i.y));
   const bw = W * U + 2 * P.pcbMargin, bh = H * U + 2 * P.pcbMargin, area = (bw * bh) / 100, stock = !!(tiles && tiles.length);   // mm, mm, cm2
@@ -121,14 +126,14 @@ window.bodgePrice = (layout, keycaps, switchId, tiles, at, have) => {
   const swCost = loose.reduce((a, s) => a + window.bodgePerSwitch(s), 0) + packCost;
   const mixed = keys.some(i => i.sw && i.sw !== sw.id);
   const controller = r2(up(P.controller)), base = r2(up(pcb + ship + P.controller + diodes + stabs)), boards = r2(base - controller), caps = 0;
-  const switches = P.whole ? r2(loose.reduce((a, s) => a + window.bodgeEach(s), 0) + packPrice) : r2(up(swCost)), knobs = r2(up(e * P.encoder)), total = r2(base + switches + knobs);
+  const switches = P.whole ? r2(loose.reduce((a, s) => a + window.bodgeEach(s), 0) + packPrice) : r2(up(swCost)), knobs = r2(up(e * P.encoder)), sockets = hot ? r2(k * r2(up(P.socket))) : 0, socketCost = hot ? k * P.socket : 0, total = r2(base + switches + sockets + knobs);
   // One more of the same. The packs bought for the first one may already have enough switches in them.
   const more = packs.length ? r2(bodgePacks(keys, switchId, 2, have).price - packPrice) - packPrice : 0, again = r2((stock || !P.copies ? total : total - r2(up(pcb + ship))) + more);
-  return { k, e, sw, mixed, stock, keycaps, base, boards, controller, switches, packs, knobs, caps, total, again, batch: P.tileBatch, cost: r2(pcb + ship + P.controller + diodes + stabs + swCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, stabs, switches: swCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
+  return { k, e, sw, mixed, stock, keycaps, base, boards, controller, switches, packs, hot: !!hot && k > 0, sockets, knobs, caps, total, again, batch: P.tileBatch, cost: r2(pcb + ship + P.controller + diodes + stabs + swCost + socketCost + e * P.encoder), parts: { pcb, ship, controller: P.controller, diodes, stabs, switches: swCost, sockets: socketCost, knobs: e * P.encoder }, size: [Math.round(bw), Math.round(bh)] };
 };
 /** qty of one build: `sum` is for all of them. */
 window.bodgeLine = (b, qty, at) => {
-  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at, b.have), sets = Math.ceil(qty / (pr.batch || 5));
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, at, b.have, b.hot), sets = Math.ceil(qty / (pr.batch || 5));
   let sum = sets * pr.total + (qty - sets) * pr.again, costs = pr.parts ? pr.cost * qty - (pr.stock ? 0 : (qty - sets) * (pr.parts.pcb + pr.parts.ship)) : 0, packs = pr.packs || [];
   if (packs.length) {   // packs are shared by all the copies, so count them once for the lot
     const keys = b.layout.filter(i => i.t === "k"), one = bodgePacks(keys, b.switch, 1, b.have), all = bodgePacks(keys, b.switch, qty, b.have), two = bodgePacks(keys, b.switch, 2, b.have);
@@ -161,6 +166,6 @@ window.bodgeTilesFor = layout => {
 window.bodgeTilesFit = (tiles, layout) => { const real = window.bodgeTilesFor(layout); return !!real && (real.join() === tiles.join() || window.bodgePrice(layout, "none", null, real).total === window.bodgePrice(layout, "none", null, tiles).total); };
 /** One line that says what a build is. */
 window.bodgeName = b => {
-  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined), own = b.layout.filter(i => i.txt != null).length;
-  return `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} key${pr.k === 1 ? "" : "s"}${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}${pr.keycaps !== "none" && own ? `, ${own} ${b.tiles ? "custom " : ""}key label${own > 1 ? "s" : ""}` : ""}`;
+  const pr = window.bodgePrice(b.layout, b.keycaps, b.switch, b.tiles || undefined, undefined, undefined, b.hot), own = b.layout.filter(i => i.txt != null).length;
+  return `${b.tiles ? b.name || "Tile board" : "Custom board"}: ${pr.k} key${pr.k === 1 ? "" : "s"}${pr.e ? `, ${pr.e} knob${pr.e > 1 ? "s" : ""}` : ""}, ${pr.mixed ? "mixed switches, mostly " + pr.sw.name : pr.sw.name + " switches"}${pr.hot ? ", hot-swap" : ""}, ${pr.keycaps === "none" ? "no keycaps" : "3D printed keycaps"}${pr.keycaps !== "none" && own ? `, ${own} ${b.tiles ? "custom " : ""}key label${own > 1 ? "s" : ""}` : ""}`;
 };

@@ -1,4 +1,4 @@
-const { P, money, count, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, SHORT, layoutOf, macroParts, addBuild } = window.BodgeBoard;
+const { P, money, count, switchPicker, switchWords, keySwitches, keyText, nextKey, hotSwap, hotWords, swColor, shipNote, SHORT, layoutOf, macroParts, addBuild } = window.BodgeBoard;
 const U = 48, SNAP = 0.25;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
@@ -64,12 +64,12 @@ function render() {
     el.addEventListener("pointerdown", e => startDrag(e, it, i));
     canvas.append(el);
   });
-  const tiles = window.bodgeTilesFor(items), one = window.bodgePrice(items, $("caps").value, $("sw").value), pr = tiles ? window.bodgePrice(items, $("caps").value, $("sw").value, tiles) : one, k = pr.k, e = pr.e;
+  const tiles = window.bodgeTilesFor(items), priced = t => window.bodgePrice(items, $("caps").value, $("sw").value, t, undefined, undefined, hot.on()), one = priced(), pr = tiles ? priced(tiles) : one, k = pr.k, e = pr.e;
   count($("price"), pr.total); $("kind").textContent = !(k + e) ? "" : tiles ? "Standard size price" : "Custom board price";
   $("liveKind").textContent = $("kind").textContent || "Add a key to see the price"; $("livePrice").textContent = k + e ? money(pr.total) : "";   // small screens: the price stays by the board
-  $("breakdown").textContent = !(k + e) ? "" : `${money(pr.boards)} ${tiles ? "circuit board" : "for a circuit board made just for this shape"}, ${money(pr.controller)} controller${k ? `, ${money(pr.switches)} for ${switchWords(pr)}` : ""}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
+  $("breakdown").textContent = !(k + e) ? "" : `${money(pr.boards)} ${tiles ? "circuit board" : "for a circuit board made just for this shape"}, ${money(pr.controller)} controller${k ? `, ${money(pr.switches)} for ${switchWords(pr)}${hotWords(pr)}` : ""}${e ? `, ${money(pr.knobs)} for ${e} knob${e === 1 ? "" : "s"}` : ""}.`;
   $("match").textContent = tiles ? `We stock boards for this shape, so it costs less. Change the shape and it becomes a custom board, about ${money(one.total)}.` : k + e && one.again < one.total ? `Boards come in fives, so ${one.packs.length ? "a second copy" : "each extra copy"} is only ${money(one.again)}.` : "";
-  shipNote(items);
+  hot.show(pr); shipNote(items);
   syncKeySw(); showText();
   const counts = {};
   for (const it of items) if (it.t === "k") { const id = it.sw || $("sw").value; counts[id] = (counts[id] || 0) + 1; }
@@ -132,11 +132,11 @@ function tileName(tiles) { const c = comboOf(tiles); return c ? c.name + " keybo
 function stock(l) { const tiles = window.bodgeTilesFor(l); return tiles ? { tiles, name: tileName(tiles).replace(/^m/, "M") } : {}; }
 
 // ---------- add to cart ----------
-$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, ...stock(items), layout: items.map(({ t, x, y, w, h, sw, txt }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt?.trim() ? { txt: txt.trim() } : {}) })) });
+$("add").onclick = () => addBuild({ keycaps: $("caps").value, switch: $("sw").value, ...(hot.on() && items.some(i => i.t === "k") ? { hot: true } : {}), ...stock(items), layout: items.map(({ t, x, y, w, h, sw, txt }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt?.trim() ? { txt: txt.trim() } : {}) })) });
 
 for (const [k, v] of Object.entries(P.keycapLabels)) $("caps").add(new Option(v[0].toUpperCase() + v.slice(1), k));
 $("caps").value = "printed";
-switchPicker($("sw"), $("swPick")); keySwitches($("keysw"));
+switchPicker($("sw"), $("swPick")); keySwitches($("keysw")); const hot = hotSwap(() => render());
 $("caps").onchange = $("sw").onchange = render;
 items = PRESETS["4×4 + 2 knobs"]();   // not a stocked shape, so the first price people see here is the custom one
 render();

@@ -84,6 +84,7 @@ const homeView = () => `${header(true)}
   <details><summary>How much is shipping?</summary><p>Within 10 miles of Cupertino, nothing: we meet up at a public place. Anywhere else in the US, type your ZIP code in the cart and pick USPS Ground Advantage or Priority Mail. A macropad starts at <span id="shipSmall"></span> and a 60% keyboard at <span id="shipBig"></span>. That covers the postage and the box.</p></details>
   <details><summary>How do I pay?</summary><p>By email, after we confirm your order. This site never asks for card details.</p></details>
   <details><summary>Which switches can I get?</summary><p id="swFacts"></p></details>
+  <details><summary>Can I change the switches later?</summary><p>Yes, if you pick Hot-swap when you design it. Every switch then sits in a socket, so you can pull it out and push in another MX-style one without soldering. It adds <span id="hotEach"></span> a key. Otherwise the switches are soldered in.</p></details>
   <details><summary>How does it plug in?</summary><p>It has a USB-C port. Use a USB-A to USB-C cable: some USB-C to USB-C cables may not work. It works as a normal USB keyboard, so there’s nothing to install.</p></details>
   <details><summary>What if something’s wrong with it?</summary><p>Tell us within 30 days of delivery and we’ll repair, replace or refund it. Custom builds can’t be returned just for a change of mind. The full version is in the <a href="/terms">terms</a>.</p></details>
   </div>
@@ -127,6 +128,7 @@ const panel = `<aside class="panel">
   <div class="field"><label for="keytxt" id="keytxtName">Click a key, then type what it says</label><input id="keytxt" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" disabled><button id="keytxtBack" class="textbtn" type="button" hidden>Put it back</button><p class="note">Letters, words or symbols, free. Enter goes to the next key. Leave it empty for a blank key.</p></div>
   <h2>Switches</h2><select id="sw" hidden></select><div id="swPick"></div>
   <label class="field" id="oneKey"><span id="oneKeyName">Click a key to change just that switch</span><select id="keysw" disabled></select></label>
+  <div class="field"><span><b id="hotName">How the switches go in</b></span><div class="seg" id="hot" role="group" aria-labelledby="hotName"><button type="button" aria-pressed="true">Soldered<small>Included</small></button><button type="button" aria-pressed="false">Hot-swap<small></small></button></div><p class="note" id="hotNote"></p></div>
   <label class="field"><span>Keycaps</span><select id="caps"></select></label>
   <div class="buy"><div><span id="kind"></span><strong id="price">$0.00</strong></div><button class="btn big" id="add">Add to cart</button><p class="note" id="shipNote"></p><p class="note" id="breakdown"></p><p class="note good" id="match"></p><p class="note" id="swmix"></p></div>
 </aside>`;
@@ -298,7 +300,7 @@ const contactView = legal("Contact", `<p>Ask about an order, get help with somet
   </form>`);
 
 const views = { home: homeView, builder: builderView, tiles: tilesView, terms: termsView, privacy: privacyView, returns: returnsView, contact: contactView };
-const pageScripts = { home: ["account.js?v=13", "app.js?v=seo1"], builder: ["account.js?v=13", "builder.js?v=have1"], tiles: ["account.js?v=13", "tilebuilder.js?v=seo1"], terms: ["account.js?v=13"] };
+const pageScripts = { home: ["account.js?v=13", "app.js?v=hot1"], builder: ["account.js?v=13", "builder.js?v=hot1"], tiles: ["account.js?v=13", "tilebuilder.js?v=hot1"], terms: ["account.js?v=13"] };
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = PAGES[here].title;

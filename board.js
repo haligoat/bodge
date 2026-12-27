@@ -115,6 +115,18 @@ window.BodgeBoard = (() => {
     const fill = () => { const was = select.value; select.replaceChildren(new Option("Same as the rest", "")); for (const g in GROUPS) { const og = document.createElement("optgroup"); og.label = GROUPS[g][0]; inGroup(g).forEach(s => og.append(new Option(s.name + (window.bodgeByPack(s) ? `, ${money(window.bodgePack(s))} a pack` : ""), s.id))); if (og.children.length) select.append(og); } select.value = was; };
     fill(); addEventListener("bodge:have", fill);
   }
+  /** The Soldered / Hot-swap buttons. on(): is hot-swap picked. show(pr): what it adds to this build. */
+  function hotSwap(render) {
+    const box = document.getElementById("hot"), [no, yes] = box.querySelectorAll("button"); let hot = false;
+    box.onclick = e => { const b = e.target.closest("button"); if (b) { hot = b === yes; render(); } };
+    return { on: () => hot, show: pr => {
+      no.setAttribute("aria-pressed", !hot); yes.setAttribute("aria-pressed", hot); yes.disabled = !pr.k && !hot;
+      yes.querySelector("small").textContent = pr.k ? `+${money(pr.k * window.bodgeSocket())}` : `${money(window.bodgeSocket())} a key`;
+      document.getElementById("hotNote").textContent = hot ? "Every switch sits in a socket. Pull it out and push in another MX-style one, no soldering." : "Changing a switch later means unsoldering it.";
+    } };
+  }
+  /** The part of the price line about sockets. */
+  const hotWords = pr => pr.hot ? `, ${money(pr.sockets)} for hot-swap sockets` : "";
   const swColor = id => `hsl(${(P.switches.findIndex(s => s.id === id) * 47 + 200) % 360} 70% 45%)`;
   /** The line under a price: what getting it there costs, once we know the ZIP code (typed in the cart, kept in this browser). */
   function shipNote(L) {
@@ -131,5 +143,5 @@ window.BodgeBoard = (() => {
     catch { alert("Your browser blocked saving the cart. Try turning off private mode."); return; }
     window.BodgeMotion.wipe(true).then(() => { location.href = "/#cart"; });
   }
-  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, addBuild };
+  return { place, tone, legend, T, P, esc, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, priceOf, switchPicker, switchWords, keySwitches, keyText, nextKey, hotSwap, hotWords, swColor, shipNote, addBuild };
 })();

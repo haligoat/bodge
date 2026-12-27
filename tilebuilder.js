@@ -1,6 +1,6 @@
 // Tile picker: keyboards and macropads built only from the stocked tiles in tiles.js, so every build can be made.
 // /keyboards#<size>: each size is a fixed set of tiles. /macropads#<K-E-A>: 1 to 3 small tiles.
-const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, switchWords, keySwitches, keyText, nextKey, swColor, shipNote, addBuild } = window.BodgeBoard;
+const { T, P, money, tileOf, SHORT, macroParts, comboParts, layoutOf, draw, count, switchPicker, switchWords, keySwitches, keyText, nextKey, hotSwap, hotWords, swColor, shipNote, addBuild } = window.BodgeBoard;
 const $ = id => document.getElementById(id), isKeyboard = isKb;   // isKb is set by site.js
 const NAMES = { K: "3×3", E: "Knob", A: "Arrows", G: "Numpad", N: "Nav cluster", F: "Function strip" };
 const asked = location.hash.slice(1).split("-");
@@ -11,14 +11,16 @@ const parts = () => (isKeyboard ? comboParts(combo) : macroParts(macro));
 const layout = () => layoutOf(parts()).map((k, i) => (k.t !== "k" ? k : { ...k, ...(keySw[i] ? { sw: keySw[i] } : {}), ...(keyTxt[i] != null ? { txt: keyTxt[i] } : {}) }));
 const showText = keyText({ get: () => layout()[sel] || null, set: t => { if (t === null) delete keyTxt[sel]; else keyTxt[sel] = t; render(); }, next: () => { sel = nextKey(layout(), sel); render(); } });
 
+const hot = hotSwap(() => render());
+
 function render() {
   const L = layout(), ps = parts(), main = $("sw").value;
   draw($("canvas"), L, { sel, tiles: $("xray").checked ? ps : null, mark: k => k.sw && k.sw !== main && swColor(k.sw), pick: i => { sel = sel === i ? -1 : i; render(); $("canvas").querySelector(`[data-i="${i}"]`).focus({ preventScroll: true }); } });
   $("canvas").classList.toggle("xray", $("xray").checked);
-  const pr = window.bodgePrice(L, $("caps").value, main, ps.map(p => p.tile));
+  const pr = window.bodgePrice(L, $("caps").value, main, ps.map(p => p.tile), undefined, undefined, hot.on());
   count($("price"), pr.total);
-  $("breakdown").textContent = `${money(pr.boards)} circuit board${ps.length > 1 ? "s" : ""}, ${money(pr.controller)} controller, ${money(pr.switches)} for ${switchWords(pr)}${pr.e ? `, ${money(pr.knobs)} for the knob${pr.e > 1 ? "s" : ""}` : ""}.`;
-  shipNote(L); $("match").textContent = "";
+  $("breakdown").textContent = `${money(pr.boards)} circuit board${ps.length > 1 ? "s" : ""}, ${money(pr.controller)} controller, ${money(pr.switches)} for ${switchWords(pr)}${hotWords(pr)}${pr.e ? `, ${money(pr.knobs)} for the knob${pr.e > 1 ? "s" : ""}` : ""}.`;
+  hot.show(pr); shipNote(L); $("match").textContent = "";
   $("tiles").textContent = `${L.length} ${pr.e ? "keys and knobs" : "keys"}, made from ${ps.length} stocked board${ps.length > 1 ? "s" : ""} and a controller.`;
   showText();
   const k = L[sel], can = k && k.t === "k";
@@ -41,7 +43,7 @@ $("xray").onchange = () => { $("canvas").classList.add("lift"); render(); setTim
 
 // Same saved shape as the custom builder, plus the tile list.
 $("add").onclick = () => addBuild({
-  keycaps: $("caps").value, switch: $("sw").value, tiles: parts().map(p => p.tile),
+  keycaps: $("caps").value, switch: $("sw").value, ...(hot.on() && layout().some(k => k.t === "k") ? { hot: true } : {}), tiles: parts().map(p => p.tile),
   name: isKeyboard ? T.combos.find(c => c.id === combo).name + " keyboard" : "Macropad",
   layout: layout().map(({ t, x, y, w, h, sw, txt, label }) => ({ t, x, y, w, h, ...(sw ? { sw } : {}), ...(txt != null ? { txt: txt.trim(), was: label } : {}) })),
 });
