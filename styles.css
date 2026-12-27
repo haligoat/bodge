@@ -96,6 +96,8 @@ button.key:hover{scale:.95}.key.sel,.knob.sel{outline:3px solid var(--red);outli
 
 /* Pages change through dots */
 .wipe{position:fixed;inset:0;width:100vw;height:100vh;z-index:99;pointer-events:none}
+/* the plain copy in the .html files: site.js replaces it at once, and it shows by itself if site.js is slow or missing */
+.early{visibility:hidden;animation:early .01s 2s forwards}@keyframes early{to{visibility:visible}}
 .covered::before{content:"";position:fixed;inset:0;z-index:99;background:var(--ink);animation:uncover .01s 2.5s forwards}@keyframes uncover{to{visibility:hidden}}
 
 /* Take one apart */

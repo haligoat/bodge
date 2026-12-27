@@ -1,5 +1,5 @@
-// Bodge: the whole site is built here in JavaScript. The .html files are only shells with a title and description for search engines:
-// `node seo/gen_pages.mjs` (outside this repo) writes them, sitemap.xml and robots.txt from the list below. Run it after changing the list or index.html.
+// Bodge: the whole site is built here in JavaScript. The .html files hold a title, a description and a copy of the text for search engines:
+// `node seo/gen_pages.mjs` (outside this repo) writes them, sitemap.xml and robots.txt from the list below. Run it after changing any text here or index.html.
 // /keyboards#<size> and /macropads#<tiles> are the tile picker, /custom the free layout. The home page has #keyboards, #macropads, #custom, #how, #questions and #cart.
 /* pages */
 const PAGES = {
@@ -133,7 +133,7 @@ const panel = `<aside class="panel">
 
 const tilesView = () => `${header()}
 <main class="builder"><div class="work">
-  <h1>${isKb ? "Pick your size" : "Snap your blocks together"}</h1>
+  <h1>${isKb ? "Pick your keyboard size" : "Snap your macropad together"}</h1>
   ${isKb ? `<div class="seg" id="sizes" role="group" aria-label="Keyboard size"></div>` : `<div id="macro" class="blocks"></div>`}
   <div class="canvas"><div class="fit" id="canvas"></div></div>
   <div class="under"><p id="tiles"></p><label class="check"><input type="checkbox" id="xray"> Show the circuit boards inside</label></div>
@@ -302,7 +302,7 @@ const pageScripts = { home: ["account.js?v=13", "app.js?v=seo1"], builder: ["acc
 pageScripts.privacy = pageScripts.returns = pageScripts.contact = pageScripts.terms;
 
 document.title = PAGES[here].title;
-const root = document.createElement("div");
+const root = document.getElementById("root") || document.createElement("div");   // the .html files come with a plain copy in it
 root.id = "root"; root.className = "page-" + current;
 root.innerHTML = views[current]();
 document.body.append(root);
